@@ -12,6 +12,7 @@ interface JogoDetalhesModalProps {
   onFechar: () => void;
   onAvaliar: (jogo: JogoDetalhe) => void;
   onExcluirReview: (reviewId: number) => void;
+  onAtualizar: () => void;
 }
 
 type FiltroAutor = "todas" | "critica" | "usuario";
@@ -24,6 +25,7 @@ export function JogoDetalhesModal({
   onFechar,
   onAvaliar,
   onExcluirReview,
+  onAtualizar,
 }: JogoDetalhesModalProps) {
   const [estado, setEstado] = useState<{
     chave: string;
@@ -68,8 +70,8 @@ export function JogoDetalhesModal({
 
   if (!jogoId) return null;
 
-  const carregando = estado.chave !== chaveAtual;
-  const jogo = estado.chave === chaveAtual ? estado.jogo : null;
+  const carregando = estado.chave !== chaveAtual && estado.jogo?.id !== jogoId;
+  const jogo = estado.jogo?.id === jogoId ? estado.jogo : null;
   const erro = estado.chave === chaveAtual ? estado.erro : null;
 
   const isAdmin = usuario?.tipo === "admin";
@@ -96,7 +98,8 @@ export function JogoDetalhesModal({
             </h2>
             {jogo && (
               <p className="mt-1 text-[13px] text-[#5f6368]">
-                {jogo.desenvolvedora} • {jogo.ano_lancamento} • {jogo.plataforma} • {jogo.genero}
+                {jogo.desenvolvedora?.nome} • {jogo.ano_lancamento} •{" "}
+                {jogo.plataformas.map((p) => p.nome).join(", ")}
               </p>
             )}
           </div>
@@ -123,6 +126,25 @@ export function JogoDetalhesModal({
           </div>
         ) : jogo ? (
           <>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {jogo.generos.map((g) => (
+                <span
+                  key={g.id}
+                  className="rounded-full bg-[#e8f0fe] px-2.5 py-0.5 text-[11px] font-medium text-[#1967d2]"
+                >
+                  {g.nome}
+                </span>
+              ))}
+              {jogo.plataformas.map((p) => (
+                <span
+                  key={p.id}
+                  className="rounded-full bg-[#f1f3f4] px-2.5 py-0.5 text-[11px] font-medium text-[#3c4043]"
+                >
+                  {p.nome}
+                </span>
+              ))}
+            </div>
+
             <p className="mt-4 text-[14px] leading-6 text-[#3c4043]">{jogo.sinopse}</p>
 
             {/* Painel de médias */}
@@ -195,7 +217,6 @@ export function JogoDetalhesModal({
               )}
             </div>
 
-            {/* Lista de reviews */}
             {reviewsFiltradas.length === 0 ? (
               <div className="mt-6 rounded-2xl border border-dashed border-[#dadce0] bg-[#f8f9fa] p-8 text-center">
                 <p className="text-[14px] font-medium text-[#202124]">
@@ -213,12 +234,14 @@ export function JogoDetalhesModal({
                   <ReviewCard
                     key={review.id}
                     review={review}
+                    usuarioAtual={usuario}
                     mostrarJogo={false}
                     podeExcluir={Boolean(
                       usuario && (review.usuario_id === usuario.id || usuario.tipo === "admin")
                     )}
                     excluindo={excluindoReviewId === review.id}
                     onExcluir={onExcluirReview}
+                    onAtualizar={onAtualizar}
                   />
                 ))}
               </div>

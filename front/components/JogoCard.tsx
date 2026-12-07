@@ -31,11 +31,11 @@ export function JogoCard({
 }: JogoCardProps) {
   const isAdmin = tipoUsuario === "admin";
   const jaAvaliou = jogo.minha_review_id !== null;
+  const nomeDev = jogo.desenvolvedora?.nome || "Desenvolvedora não informada";
 
   return (
     <article className="flex flex-col justify-between overflow-hidden rounded-2xl border border-[#dadce0] bg-white transition-all hover:border-[#bdc1c6] hover:shadow-[0_1px_3px_rgba(60,64,67,0.12),0_4px_10px_rgba(60,64,67,0.06)]">
       <div>
-        {/* Faixa de capa opcional */}
         {jogo.capa_url ? (
           <div className="relative h-36 w-full overflow-hidden bg-[#f1f3f4]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -57,7 +57,6 @@ export function JogoCard({
         )}
 
         <div className="p-5">
-          {/* Título e nota média geral */}
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <button
@@ -68,7 +67,7 @@ export function JogoCard({
                 {jogo.titulo}
               </button>
               <p className="mt-0.5 truncate text-[12px] text-[#5f6368]">
-                {jogo.desenvolvedora} • {jogo.ano_lancamento}
+                {nomeDev} • {jogo.ano_lancamento}
               </p>
             </div>
 
@@ -85,22 +84,30 @@ export function JogoCard({
             </div>
           </div>
 
-          {/* Chips de plataforma e gênero */}
+          {/* Chips de múltiplos gêneros e plataformas */}
           <div className="mt-2.5 flex flex-wrap gap-1.5">
-            <span className="rounded-full bg-[#f1f3f4] px-2.5 py-0.5 text-[11px] font-medium text-[#3c4043]">
-              {jogo.plataforma}
-            </span>
-            <span className="rounded-full bg-[#f1f3f4] px-2.5 py-0.5 text-[11px] font-medium text-[#3c4043]">
-              {jogo.genero}
-            </span>
+            {jogo.generos.map((g) => (
+              <span
+                key={`g-${g.id}`}
+                className="rounded-full bg-[#e8f0fe] px-2.5 py-0.5 text-[11px] font-medium text-[#1967d2]"
+              >
+                {g.nome}
+              </span>
+            ))}
+            {jogo.plataformas.map((p) => (
+              <span
+                key={`p-${p.id}`}
+                className="rounded-full bg-[#f1f3f4] px-2.5 py-0.5 text-[11px] font-medium text-[#3c4043]"
+              >
+                {p.nome}
+              </span>
+            ))}
           </div>
 
-          {/* Sinopse */}
           <p className="mt-3 line-clamp-2 text-[13px] leading-5 text-[#5f6368]">
             {jogo.sinopse}
           </p>
 
-          {/* Breakdown de médias: Crítica vs Usuários */}
           <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl bg-[#f8f9fa] p-2.5 text-[12px]">
             <div className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5">
               <span className="text-[#5f6368]">Crítica</span>
@@ -122,7 +129,6 @@ export function JogoCard({
         </div>
       </div>
 
-      {/* Rodapé com ações por papel */}
       <div className="flex items-center justify-between gap-2 border-t border-[#f1f3f4] px-5 py-3">
         <button
           type="button"

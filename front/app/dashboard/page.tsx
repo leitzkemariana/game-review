@@ -22,7 +22,6 @@ import {
   type TipoUsuario,
   type Usuario,
 } from "@/lib/api";
-import { GENEROS, PLATAFORMAS } from "@/lib/validacoes";
 
 type AbaNavegacao = "catalogo" | "minhas-reviews" | "todas-reviews";
 type FiltroTipoAutor = "todas" | "critica" | "usuario";
@@ -52,7 +51,6 @@ export default function DashboardPage() {
   const [filtroPlataforma, setFiltroPlataforma] = useState<string>("Todas");
   const [filtroTipoAutor, setFiltroTipoAutor] = useState<FiltroTipoAutor>("todas");
 
-  // Modais
   const [modalJogoAberto, setModalJogoAberto] = useState(false);
   const [jogoEmEdicao, setJogoEmEdicao] = useState<Jogo | null>(null);
   const [modalReviewAberto, setModalReviewAberto] = useState(false);
@@ -86,6 +84,11 @@ export default function DashboardPage() {
       setCarregando(false);
     }
   }, [router]);
+
+  const atualizarTudo = useCallback(() => {
+    void carregarDados();
+    setRecarregarDetalhesChave((k) => k + 1);
+  }, [carregarDados]);
 
   useEffect(() => {
     const token = obterToken();
@@ -166,8 +169,7 @@ export default function DashboardPage() {
     setExcluindoReviewId(reviewId);
     try {
       await excluirReview(reviewId);
-      await carregarDados();
-      setRecarregarDetalhesChave((k) => k + 1);
+      atualizarTudo();
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Erro ao excluir a review.");
     } finally {
@@ -185,18 +187,32 @@ export default function DashboardPage() {
     .map((p) => p[0]?.toUpperCase() || "")
     .join("");
 
+  const generosDisponiveis = dados?.generos || [];
+  const plataformasDisponiveis = dados?.plataformas || [];
+  const desenvolvedorasDisponiveis = dados?.desenvolvedoras || [];
+
   const jogosFiltrados = useMemo(() => {
     const lista = dados?.jogos || [];
     const termo = busca.trim().toLowerCase();
     return lista.filter((jogo) => {
-      if (filtroGenero !== "Todos" && jogo.genero !== filtroGenero) return false;
-      if (filtroPlataforma !== "Todas" && jogo.plataforma !== filtroPlataforma) return false;
+      if (
+        filtroGenero !== "Todos" &&
+        !jogo.generos.some((g) => g.nome === filtroGenero)
+      ) {
+        return false;
+      }
+      if (
+        filtroPlataforma !== "Todas" &&
+        !jogo.plataformas.some((p) => p.nome === filtroPlataforma)
+      ) {
+        return false;
+      }
       if (!termo) return true;
       return (
         jogo.titulo.toLowerCase().includes(termo) ||
-        jogo.desenvolvedora.toLowerCase().includes(termo) ||
-        jogo.genero.toLowerCase().includes(termo) ||
-        jogo.plataforma.toLowerCase().includes(termo) ||
+        (jogo.desenvolvedora?.nome || "").toLowerCase().includes(termo) ||
+        jogo.generos.some((g) => g.nome.toLowerCase().includes(termo)) ||
+        jogo.plataformas.some((p) => p.nome.toLowerCase().includes(termo)) ||
         jogo.sinopse.toLowerCase().includes(termo)
       );
     });
@@ -239,7 +255,7 @@ export default function DashboardPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#f8f9fa]">
-      {/* Top App Bar estilo Google */}
+      {/* Top App Bar */}
       <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[#e8eaed] bg-[#f8f9fa]/95 px-3 backdrop-blur-sm sm:px-5">
         <div className="flex items-center gap-2">
           <button
@@ -257,7 +273,7 @@ export default function DashboardPage() {
           <BrandLogo size="sm" />
         </div>
 
-        {/* Barra de busca estilo Google */}
+        {/* Barra de busca */}
         <div className="hidden max-w-[560px] flex-1 md:block">
           <div className="flex items-center rounded-full bg-[#e9eef6] px-4 py-2 transition-all focus-within:bg-white focus-within:shadow-[0_1px_4px_rgba(60,64,67,0.22)]">
             <svg
@@ -294,13 +310,13 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Botão principal por papel + perfil */}
+        {/* Botão principal + avatar */}
         <div className="flex items-center gap-2.5">
           {isAdmin ? (
             <button
               type="button"
               onClick={abrirNovoJogo}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#1a73e8] px-4 py-2 text-[13px] font-medium text-white transition-all hover:bg-[#1557b0] hover:shadow-[0_1px_3px_rgba(26,115,232,0.35)]"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#1a73e8] px-4 py-2 text-[13px] font-medium text-white transition-all hover:bg-[#1557b0]"
             >
               <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                 <line x1="12" y1="5" x2="12" y2="19" />
@@ -312,7 +328,7 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => abrirAvaliarJogo(null)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#1a73e8] px-4 py-2 text-[13px] font-medium text-white transition-all hover:bg-[#1557b0] hover:shadow-[0_1px_3px_rgba(26,115,232,0.35)]"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#1a73e8] px-4 py-2 text-[13px] font-medium text-white transition-all hover:bg-[#1557b0]"
             >
               <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                 <line x1="12" y1="5" x2="12" y2="19" />
@@ -378,7 +394,6 @@ export default function DashboardPage() {
 
       {/* Corpo principal */}
       <div className="mx-auto flex w-full max-w-[1440px] flex-1 gap-4 px-3 py-4 sm:px-5">
-        {/* Sidebar */}
         <aside
           className={`${
             menuMobileAberto
@@ -458,14 +473,13 @@ export default function DashboardPage() {
             </button>
           </nav>
 
-          {/* Filtro lateral de gêneros */}
           {aba === "catalogo" && (
             <div className="mt-6 border-t border-[#e8eaed] pt-5">
               <p className="px-4 text-[11px] font-medium uppercase tracking-wider text-[#5f6368]">
                 Gêneros
               </p>
               <div className="mt-2 max-h-64 space-y-0.5 overflow-y-auto pr-1">
-                {["Todos", ...GENEROS].map((g) => (
+                {["Todos", ...generosDisponiveis.map((g) => g.nome)].map((g) => (
                   <button
                     key={g}
                     type="button"
@@ -486,7 +500,6 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {/* Indicador de perfil */}
           <div className="mt-6 rounded-2xl border border-[#e8eaed] bg-white p-3.5">
             <span
               className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium ${estiloBadgeTipo(
@@ -497,26 +510,18 @@ export default function DashboardPage() {
             </span>
             <p className="mt-2 text-[12px] leading-4 text-[#5f6368]">
               {isAdmin
-                ? "Você pode cadastrar, editar e remover jogos do catálogo e moderar reviews."
+                ? "Cadastre jogos com múltiplos gêneros/plataformas e modere reviews e comentários."
                 : tipoUsuario === "critica"
                 ? "Suas avaliações recebem selo de Crítica Especializada e compõem a Nota da Crítica."
-                : "Explore todos os jogos publicados, veja as notas médias e deixe sua avaliação."}
+                : "Explore o catálogo, vote em reviews úteis, comente e publique suas avaliações."}
             </p>
           </div>
         </aside>
 
-        {/* Área principal */}
         <main className="flex-1 rounded-[24px] border border-[#e8eaed] bg-white p-5 sm:p-8">
-          {/* Busca mobile */}
           <div className="mb-5 md:hidden">
             <div className="flex items-center rounded-full bg-[#f1f3f4] px-4 py-2">
-              <svg
-                className="h-4 w-4 text-[#5f6368]"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
+              <svg className="h-4 w-4 text-[#5f6368]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <circle cx="11" cy="11" r="8" />
                 <line x1="21" y1="21" x2="16.65" y2="16.65" />
               </svg>
@@ -546,7 +551,6 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {/* Saudação */}
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
             <div>
               <div className="flex flex-wrap items-center gap-2.5">
@@ -563,8 +567,8 @@ export default function DashboardPage() {
               </div>
               <p className="mt-1 text-[14px] text-[#5f6368]">
                 {isAdmin
-                  ? "Gerencie o catálogo de jogos publicados e acompanhe as avaliações."
-                  : "Explore todos os jogos publicados, compare notas da crítica e dos usuários e publique sua review."}
+                  ? "Gerencie jogos, desenvolvedoras, gêneros, plataformas e acompanhe as avaliações."
+                  : "Explore todos os jogos publicados, compare notas da crítica e dos usuários e participe com reviews, votos e comentários."}
               </p>
             </div>
 
@@ -577,7 +581,6 @@ export default function DashboardPage() {
             </button>
           </div>
 
-          {/* 4 Cards de métricas */}
           <section
             aria-label="Resumo de estatísticas"
             className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
@@ -587,7 +590,9 @@ export default function DashboardPage() {
               <p className="mt-2 font-display text-[28px] font-medium text-[#202124]">
                 {stats?.total_jogos ?? 0}
               </p>
-              <p className="mt-0.5 text-[12px] text-[#5f6368]">Disponíveis no catálogo</p>
+              <p className="mt-0.5 text-[12px] text-[#5f6368]">
+                {desenvolvedorasDisponiveis.length} desenvolvedora{desenvolvedorasDisponiveis.length === 1 ? "" : "s"}
+              </p>
             </div>
 
             <div className="rounded-2xl border border-[#e8eaed] bg-[#f8f9fa] p-4">
@@ -626,7 +631,6 @@ export default function DashboardPage() {
             </div>
           </section>
 
-          {/* Barra de seção + filtros */}
           {aba === "catalogo" ? (
             <>
               <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-b border-[#e8eaed] pb-4">
@@ -635,35 +639,28 @@ export default function DashboardPage() {
                 </h2>
 
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {["Todas", ...PLATAFORMAS.slice(0, 6)].map((plat) => (
-                    <button
-                      key={plat}
-                      type="button"
-                      onClick={() => setFiltroPlataforma(plat)}
-                      className={`rounded-lg border px-3 py-1 text-[12px] font-medium transition-colors ${
-                        filtroPlataforma === plat
-                          ? "border-[#d2e3fc] bg-[#e8f0fe] text-[#1967d2]"
-                          : "border-[#dadce0] bg-white text-[#5f6368] hover:bg-[#f8f9fa]"
-                      }`}
-                    >
-                      {plat}
-                    </button>
-                  ))}
+                  {["Todas", ...plataformasDisponiveis.slice(0, 6).map((p) => p.nome)].map(
+                    (plat) => (
+                      <button
+                        key={plat}
+                        type="button"
+                        onClick={() => setFiltroPlataforma(plat)}
+                        className={`rounded-lg border px-3 py-1 text-[12px] font-medium transition-colors ${
+                          filtroPlataforma === plat
+                            ? "border-[#d2e3fc] bg-[#e8f0fe] text-[#1967d2]"
+                            : "border-[#dadce0] bg-white text-[#5f6368] hover:bg-[#f8f9fa]"
+                        }`}
+                      >
+                        {plat}
+                      </button>
+                    )
+                  )}
                 </div>
               </div>
 
               {jogosFiltrados.length === 0 ? (
                 <div className="mt-10 flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#dadce0] bg-[#f8f9fa]/70 px-6 py-14 text-center">
-                  <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#e8f0fe] text-[#1a73e8]">
-                    <svg className="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                      <rect x="2" y="6" width="20" height="12" rx="4" />
-                      <line x1="6" y1="12" x2="10" y2="12" />
-                      <line x1="8" y1="10" x2="8" y2="14" />
-                      <circle cx="16.5" cy="11" r="1" fill="currentColor" />
-                      <circle cx="18.5" cy="13" r="1" fill="currentColor" />
-                    </svg>
-                  </div>
-                  <h3 className="mt-4 font-display text-[18px] font-medium text-[#202124]">
+                  <h3 className="font-display text-[18px] font-medium text-[#202124]">
                     {busca || filtroGenero !== "Todos" || filtroPlataforma !== "Todas"
                       ? "Nenhum jogo encontrado com esses filtros"
                       : "Nenhum jogo publicado no catálogo ainda"}
@@ -776,12 +773,14 @@ export default function DashboardPage() {
                     <ReviewCard
                       key={review.id}
                       review={review}
+                      usuarioAtual={usuario}
                       mostrarJogo={true}
                       podeExcluir={Boolean(
                         usuario && (review.usuario_id === usuario.id || isAdmin)
                       )}
                       excluindo={excluindoReviewId === review.id}
                       onExcluir={aoExcluirReview}
+                      onAtualizar={atualizarTudo}
                     />
                   ))}
                 </div>
@@ -791,12 +790,14 @@ export default function DashboardPage() {
         </main>
       </div>
 
-      {/* Modal Admin: Cadastrar / Editar jogo */}
       {modalJogoAberto && (
         <JogoModal
           key={jogoEmEdicao ? `edit-${jogoEmEdicao.id}` : "novo-jogo"}
           aberto={modalJogoAberto}
           jogoEdicao={jogoEmEdicao}
+          desenvolvedoras={desenvolvedorasDisponiveis}
+          generos={generosDisponiveis}
+          plataformas={plataformasDisponiveis}
           onFechar={() => {
             setModalJogoAberto(false);
             setJogoEmEdicao(null);
@@ -804,12 +805,11 @@ export default function DashboardPage() {
           onSalvo={() => {
             setModalJogoAberto(false);
             setJogoEmEdicao(null);
-            void carregarDados();
+            atualizarTudo();
           }}
         />
       )}
 
-      {/* Modal Crítica/Usuário: Nova review */}
       {modalReviewAberto && (
         <NovaReviewModal
           key={`rev-${jogoParaAvaliarId ?? "livre"}`}
@@ -823,13 +823,11 @@ export default function DashboardPage() {
           onCriada={() => {
             setModalReviewAberto(false);
             setJogoParaAvaliarId(null);
-            void carregarDados();
-            setRecarregarDetalhesChave((k) => k + 1);
+            atualizarTudo();
           }}
         />
       )}
 
-      {/* Modal Detalhes do jogo + lista de reviews */}
       <JogoDetalhesModal
         jogoId={detalhesJogoId}
         usuario={usuario}
@@ -838,6 +836,7 @@ export default function DashboardPage() {
         onFechar={() => setDetalhesJogoId(null)}
         onAvaliar={(jogo) => abrirAvaliarJogo(jogo.id)}
         onExcluirReview={aoExcluirReview}
+        onAtualizar={atualizarTudo}
       />
     </div>
   );

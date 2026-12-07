@@ -10,11 +10,14 @@ from dotenv import load_dotenv
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 from sqlalchemy import (
+    Boolean,
+    Column,
     DateTime,
     Float,
     ForeignKey,
     Integer,
     String,
+    Table,
     Text,
     UniqueConstraint,
     create_engine,
@@ -107,7 +110,9 @@ def encerrar_sessao(exception: BaseException | None = None) -> None:
 
 __all__ = [
     "Base",
+    "Boolean",
     "CORS",
+    "Column",
     "DATABASE_URL",
     "DateTime",
     "DeclarativeBase",
@@ -122,6 +127,7 @@ __all__ = [
     "SessionLocal",
     "String",
     "TOKEN_EXPIRACAO_SEGUNDOS",
+    "Table",
     "Text",
     "UniqueConstraint",
     "app",

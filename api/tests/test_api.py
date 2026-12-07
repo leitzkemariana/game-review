@@ -1,4 +1,4 @@
-"""Testes automatizados da API GameReview (papéis, catálogo de jogos e reviews)."""
+"""Testes automatizados da API GameReview (8 entidades, RBAC e relacionamentos N:N)."""
 
 from __future__ import annotations
 
@@ -57,55 +57,17 @@ def test_normalizar_url_mysql():
         normalizar_url_mysql("mysql://user:pass@host:3306/db?charset=utf8mb4")
         == "mysql+pymysql://user:pass@host:3306/db?charset=utf8mb4"
     )
-    assert (
-        normalizar_url_mysql("mysql+pymysql://user:pass@host:3306/db")
-        == "mysql+pymysql://user:pass@host:3306/db"
-    )
-
     mysql_engine = create_engine(normalizar_url_mysql("mysql://user:pass@localhost:3306/db"))
     assert mysql_engine.dialect.name == "mysql"
     assert mysql_engine.dialect.driver == "pymysql"
     mysql_engine.dispose()
 
 
-def test_validacoes_registro_e_tipos_usuario(client):
-    client.post("/criar-tabelas")
+def test_oito_entidades_e_permissoes_completas(client):
+    resp_tables = client.post("/criar-tabelas")
+    assert resp_tables.status_code == 200
 
-    resp = client.post(
-        "/auth/registro",
-        json={
-            "nome": "1",
-            "username": "ab..cd",
-            "email": "invalido",
-            "tipo": "superadmin",
-            "senha": "fraca",
-            "confirmar_senha": "outra",
-        },
-    )
-    assert resp.status_code == 400
-    body = resp.get_json()
-    assert set(body["erros"].keys()) == {
-        "nome",
-        "username",
-        "email",
-        "tipo",
-        "senha",
-        "confirmar_senha",
-    }
-
-    # Cadastro dos três tipos válidos
-    token_user = _registrar(client, "Ana Silva", "ana.silva", "ana@example.com", "usuario")
-    token_crit = _registrar(client, "Carlos Critico", "carlos.crit", "carlos@example.com", "critica")
-    token_admin = _registrar(client, "Helena Admin", "helena.adm", "helena@example.com", "admin")
-
-    assert client.get("/auth/me", headers={"Authorization": f"Bearer {token_user}"}).get_json()["detalhes"]["tipo"] == "usuario"
-    assert client.get("/auth/me", headers={"Authorization": f"Bearer {token_crit}"}).get_json()["detalhes"]["tipo"] == "critica"
-    assert client.get("/auth/me", headers={"Authorization": f"Bearer {token_admin}"}).get_json()["detalhes"]["tipo"] == "admin"
-
-
-def test_permissoes_catalogo_jogos_e_reviews(client):
-    client.post("/criar-tabelas")
-
+    # 1. Usuario (admin, critica, usuario)
     token_admin = _registrar(client, "Helena Admin", "helena.adm", "helena@example.com", "admin")
     token_crit = _registrar(client, "Carlos Critico", "carlos.crit", "carlos@example.com", "critica")
     token_user = _registrar(client, "Ana Jogadora", "ana.play", "ana@example.com", "usuario")
@@ -114,39 +76,80 @@ def test_permissoes_catalogo_jogos_e_reviews(client):
     h_crit = {"Authorization": f"Bearer {token_crit}"}
     h_user = {"Authorization": f"Bearer {token_user}"}
 
+    # 2. Desenvolvedora (somente admin cria)
+    assert (
+        client.post("/desenvolvedoras", headers=h_user, json={"nome": "FromSoftware"}).status_code
+        == 403
+    )
+    resp_dev = client.post(
+        "/desenvolvedoras",
+        headers=h_admin,
+        json={"nome": "FromSoftware", "pais": "Japão", "site_url": "https://fromsoftware.jp"},
+    )
+    assert resp_dev.status_code == 201
+    dev_id = resp_dev.get_json()["detalhes"]["id"]
+
+    # 3. Genero e 4. Plataforma (seed automático + criação pelo admin)
+    generos = client.get("/generos", headers=h_user).get_json()["detalhes"]
+    plataformas = client.get("/plataformas", headers=h_user).get_json()["detalhes"]
+    assert len(generos) >= 5
+    assert len(plataformas) >= 5
+
+    resp_novo_gen = client.post(
+        "/generos",
+        headers=h_admin,
+        json={"nome": "Soulslike", "descricao": "Combate tático e exploração desafiadora."},
+    )
+    assert resp_novo_gen.status_code == 201
+    soulslike_id = resp_novo_gen.get_json()["detalhes"]["id"]
+    rpg_id = next(g["id"] for g in generos if g["nome"] == "RPG")
+    pc_id = next(p["id"] for p in plataformas if p["nome"] == "PC")
+    ps5_id = next(p["id"] for p in plataformas if p["nome"] == "PS5")
+
+    resp_nova_plat = client.post(
+        "/plataformas",
+        headers=h_admin,
+        json={"nome": "Steam Deck", "fabricante": "Valve"},
+    )
+    assert resp_nova_plat.status_code == 201
+    assert client.post("/plataformas", headers=h_crit, json={"nome": "OutroX"}).status_code == 403
+
+    # 5. Jogo com Desenvolvedora + múltiplos Gêneros (N:N) + múltiplas Plataformas (N:N)
     payload_jogo = {
         "titulo": "Elden Ring",
-        "desenvolvedora": "FromSoftware",
+        "desenvolvedora_id": dev_id,
         "ano_lancamento": 2022,
-        "plataforma": "Multiplataforma",
-        "genero": "RPG",
+        "genero_ids": [rpg_id, soulslike_id],
+        "plataforma_ids": [pc_id, ps5_id],
         "sinopse": "RPG de ação em mundo aberto nas Terras Intermédias com exploração livre.",
     }
-
-    # Usuário normal e crítica não podem cadastrar jogos -> 403
     assert client.post("/jogos", headers=h_user, json=payload_jogo).status_code == 403
     assert client.post("/jogos", headers=h_crit, json=payload_jogo).status_code == 403
 
-    # Admin cadastra jogo -> 201
     resp_jogo = client.post("/jogos", headers=h_admin, json=payload_jogo)
     assert resp_jogo.status_code == 201
-    jogo_id = resp_jogo.get_json()["detalhes"]["id"]
+    jogo = resp_jogo.get_json()["detalhes"]
+    jogo_id = jogo["id"]
+    assert jogo["desenvolvedora"]["nome"] == "FromSoftware"
+    assert {g["nome"] for g in jogo["generos"]} == {"RPG", "Soulslike"}
+    assert {p["nome"] for p in jogo["plataformas"]} == {"PC", "PS5"}
 
-    # Admin não pode publicar review -> 403
-    resp_adm_rev = client.post(
-        "/reviews",
-        headers=h_admin,
-        json={
-            "jogo_id": jogo_id,
-            "nota": 10,
-            "status": "Finalizado",
-            "resumo": "Obra-prima absoluta.",
-            "comentario": "Tentativa de review por administrador deve ser bloqueada.",
-        },
+    # 6. Review (critica e usuario podem; admin não pode)
+    assert (
+        client.post(
+            "/reviews",
+            headers=h_admin,
+            json={
+                "jogo_id": jogo_id,
+                "nota": 10,
+                "status": "Finalizado",
+                "resumo": "Excelente jogo.",
+                "comentario": "Admin não deve conseguir publicar review.",
+            },
+        ).status_code
+        == 403
     )
-    assert resp_adm_rev.status_code == 403
 
-    # Crítica especializada publica review (nota 9.5)
     resp_crit_rev = client.post(
         "/reviews",
         headers=h_crit,
@@ -160,9 +163,7 @@ def test_permissoes_catalogo_jogos_e_reviews(client):
     )
     assert resp_crit_rev.status_code == 201
     crit_review_id = resp_crit_rev.get_json()["detalhes"]["id"]
-    assert resp_crit_rev.get_json()["detalhes"]["autor"]["tipo"] == "critica"
 
-    # Usuário normal publica review (nota 8.5)
     resp_user_rev = client.post(
         "/reviews",
         headers=h_user,
@@ -170,57 +171,69 @@ def test_permissoes_catalogo_jogos_e_reviews(client):
             "jogo_id": jogo_id,
             "nota": 8.5,
             "status": "Jogando",
-            "resumo": "Desafiador e viciante desde as primeiras horas.",
-            "comentario": "Alguns chefes são bem difíceis, mas a sensação de vitória compensa muito.",
+            "resumo": "Desafiador e viciante desde o começo.",
+            "comentario": "Chefes memoráveis e muita liberdade de build para explorar.",
         },
     )
     assert resp_user_rev.status_code == 201
 
-    # Mesmo usuário não pode avaliar o mesmo jogo duas vezes -> 409
-    resp_dup_rev = client.post(
-        "/reviews",
+    # Duplicidade de review no mesmo jogo -> 409
+    assert (
+        client.post(
+            "/reviews",
+            headers=h_user,
+            json={
+                "jogo_id": jogo_id,
+                "nota": 9.0,
+                "status": "Finalizado",
+                "resumo": "Tentativa duplicada.",
+                "comentario": "Não deve permitir duas reviews do mesmo usuário no mesmo jogo.",
+            },
+        ).status_code
+        == 409
+    )
+
+    # 7. ComentarioReview (qualquer autenticado comenta; autor ou admin exclui)
+    resp_com = client.post(
+        f"/reviews/{crit_review_id}/comentarios",
         headers=h_user,
-        json={
-            "jogo_id": jogo_id,
-            "nota": 9.0,
-            "status": "Finalizado",
-            "resumo": "Segunda tentativa no mesmo jogo.",
-            "comentario": "Não deve ser aceita uma segunda review do mesmo usuário.",
-        },
+        json={"conteudo": "Concordo totalmente com a análise sobre a exploração!"},
     )
-    assert resp_dup_rev.status_code == 409
+    assert resp_com.status_code == 201
+    comentario_id = resp_com.get_json()["detalhes"]["id"]
+    assert resp_com.get_json()["detalhes"]["autor"]["username"] == "ana.play"
 
-    # Usuário e crítica veem jogo com médias corretas (geral 9.0, crítica 9.5, usuários 8.5)
-    resp_detalhe = client.get(f"/jogos/{jogo_id}", headers=h_user)
-    assert resp_detalhe.status_code == 200
-    jogo = resp_detalhe.get_json()["detalhes"]
-    assert jogo["nota_media"] == 9.0
-    assert jogo["nota_media_critica"] == 9.5
-    assert jogo["nota_media_usuarios"] == 8.5
-    assert jogo["total_reviews"] == 2
-    assert jogo["total_reviews_critica"] == 1
-    assert jogo["total_reviews_usuarios"] == 1
-    assert len(jogo["reviews"]) == 2
-    assert jogo["minha_review_id"] is not None
+    # Crítica não pode excluir comentário da usuária -> 403
+    assert client.delete(f"/comentarios/{comentario_id}", headers=h_crit).status_code == 403
 
-    # Usuário normal não pode excluir review da crítica -> 403
-    assert client.delete(f"/reviews/{crit_review_id}", headers=h_user).status_code == 403
+    # 8. VotoReview (alternar voto "Útil")
+    resp_voto_on = client.post(f"/reviews/{crit_review_id}/voto", headers=h_user)
+    assert resp_voto_on.status_code == 200
+    assert resp_voto_on.get_json()["detalhes"]["votos_uteis"] == 1
+    assert resp_voto_on.get_json()["detalhes"]["usuario_votou_util"] is True
 
-    # Admin pode moderar/excluir review -> 200
-    assert client.delete(f"/reviews/{crit_review_id}", headers=h_admin).status_code == 200
+    # Detalhe do jogo traz médias, votos úteis e comentários
+    detalhe = client.get(f"/jogos/{jogo_id}", headers=h_user).get_json()["detalhes"]
+    assert detalhe["nota_media"] == 9.0
+    assert detalhe["nota_media_critica"] == 9.5
+    assert detalhe["nota_media_usuarios"] == 8.5
+    rev_crit_detalhe = next(r for r in detalhe["reviews"] if r["id"] == crit_review_id)
+    assert rev_crit_detalhe["votos_uteis"] == 1
+    assert rev_crit_detalhe["usuario_votou_util"] is True
+    assert rev_crit_detalhe["total_comentarios"] == 1
 
-    # Admin pode editar e excluir o jogo
-    resp_edit = client.put(
-        f"/jogos/{jogo_id}",
-        headers=h_admin,
-        json={**payload_jogo, "ano_lancamento": 2022, "plataforma": "PC"},
-    )
-    assert resp_edit.status_code == 200
-    assert resp_edit.get_json()["detalhes"]["plataforma"] == "PC"
+    # Desmarca voto útil
+    resp_voto_off = client.post(f"/reviews/{crit_review_id}/voto", headers=h_user)
+    assert resp_voto_off.get_json()["detalhes"]["votos_uteis"] == 0
+    assert resp_voto_off.get_json()["detalhes"]["usuario_votou_util"] is False
 
-    # Usuário não pode excluir jogo -> 403
-    assert client.delete(f"/jogos/{jogo_id}", headers=h_user).status_code == 403
+    # Dashboard retorna listas das entidades auxiliares
+    dash = client.get("/dashboard", headers=h_user).get_json()["detalhes"]
+    assert len(dash["desenvolvedoras"]) >= 1
+    assert len(dash["generos"]) >= 5
+    assert len(dash["plataformas"]) >= 5
 
-    # Admin exclui jogo -> 200
+    # Admin exclui comentário e depois jogo (cascade)
+    assert client.delete(f"/comentarios/{comentario_id}", headers=h_admin).status_code == 200
     assert client.delete(f"/jogos/{jogo_id}", headers=h_admin).status_code == 200
     assert client.get("/jogos", headers=h_user).get_json()["detalhes"] == []

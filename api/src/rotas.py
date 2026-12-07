@@ -1,4 +1,4 @@
-"""Rotas Flask da API GameReview, utilizando exclusivamente a camada de serviços."""
+"""Rotas Flask da API GameReview (8 entidades), utilizando exclusivamente a camada de serviços."""
 
 from __future__ import annotations
 
@@ -9,15 +9,24 @@ from src.modelos import Usuario
 from src.servicos import (
     ErroAutenticacao,
     ErroServico,
+    alternar_voto_review,
     atualizar_jogo,
     autenticar_usuario,
     buscar_jogo,
+    criar_comentario_review,
+    criar_desenvolvedora,
+    criar_genero,
     criar_jogo,
+    criar_plataforma,
     criar_review,
     criar_tabelas,
+    excluir_comentario_review,
     excluir_jogo,
     excluir_review,
+    listar_desenvolvedoras,
+    listar_generos,
     listar_jogos,
+    listar_plataformas,
     listar_reviews,
     obter_dashboard,
     registrar_usuario,
@@ -88,7 +97,7 @@ def rota_criar_tabelas():
 
 
 # ---------------------------------------------------------------------------
-# Autenticação (/auth)
+# 1. Autenticação (/auth)
 # ---------------------------------------------------------------------------
 
 
@@ -137,7 +146,96 @@ def rota_me():
 
 
 # ---------------------------------------------------------------------------
-# Catálogo de Jogos (/jogos)
+# 2. Desenvolvedoras, 3. Gêneros e 4. Plataformas
+# ---------------------------------------------------------------------------
+
+
+@app.route("/desenvolvedoras", methods=["GET"])
+def rota_listar_desenvolvedoras():
+    try:
+        _garantir_tabelas_em_producao()
+        _obter_usuario_autenticado()
+        return _resposta_ok(listar_desenvolvedoras(), 200)
+    except ErroServico as erro:
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
+    except Exception as erro:
+        return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
+
+
+@app.route("/desenvolvedoras", methods=["POST"])
+def rota_criar_desenvolvedora():
+    dados = _obter_json_requisicao()
+    if dados is None:
+        return _resposta_erro("O corpo da requisição deve ser um JSON válido.", 400)
+
+    try:
+        _garantir_tabelas_em_producao()
+        usuario = _obter_usuario_autenticado()
+        return _resposta_ok(criar_desenvolvedora(usuario, dados), 201)
+    except ErroServico as erro:
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
+    except Exception as erro:
+        return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
+
+
+@app.route("/generos", methods=["GET"])
+def rota_listar_generos():
+    try:
+        _garantir_tabelas_em_producao()
+        _obter_usuario_autenticado()
+        return _resposta_ok(listar_generos(), 200)
+    except ErroServico as erro:
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
+    except Exception as erro:
+        return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
+
+
+@app.route("/generos", methods=["POST"])
+def rota_criar_genero():
+    dados = _obter_json_requisicao()
+    if dados is None:
+        return _resposta_erro("O corpo da requisição deve ser um JSON válido.", 400)
+
+    try:
+        _garantir_tabelas_em_producao()
+        usuario = _obter_usuario_autenticado()
+        return _resposta_ok(criar_genero(usuario, dados), 201)
+    except ErroServico as erro:
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
+    except Exception as erro:
+        return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
+
+
+@app.route("/plataformas", methods=["GET"])
+def rota_listar_plataformas():
+    try:
+        _garantir_tabelas_em_producao()
+        _obter_usuario_autenticado()
+        return _resposta_ok(listar_plataformas(), 200)
+    except ErroServico as erro:
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
+    except Exception as erro:
+        return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
+
+
+@app.route("/plataformas", methods=["POST"])
+def rota_criar_plataforma():
+    dados = _obter_json_requisicao()
+    if dados is None:
+        return _resposta_erro("O corpo da requisição deve ser um JSON válido.", 400)
+
+    try:
+        _garantir_tabelas_em_producao()
+        usuario = _obter_usuario_autenticado()
+        return _resposta_ok(criar_plataforma(usuario, dados), 201)
+    except ErroServico as erro:
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
+    except Exception as erro:
+        return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
+
+
+# ---------------------------------------------------------------------------
+# 5. Catálogo de Jogos (/jogos)
 # ---------------------------------------------------------------------------
 
 
@@ -220,7 +318,7 @@ def rota_excluir_jogo(jogo_id: int):
 
 
 # ---------------------------------------------------------------------------
-# Dashboard e Reviews
+# 6. Dashboard e Reviews
 # ---------------------------------------------------------------------------
 
 
@@ -241,7 +339,7 @@ def rota_dashboard():
 def rota_listar_reviews():
     try:
         _garantir_tabelas_em_producao()
-        _obter_usuario_autenticado()
+        usuario = _obter_usuario_autenticado()
 
         jogo_id: int | None = None
         if request.args.get("jogo_id") is not None:
@@ -258,6 +356,7 @@ def rota_listar_reviews():
                 return _resposta_erro("O parâmetro 'usuario_id' deve ser um número inteiro.", 400)
 
         reviews = listar_reviews(
+            usuario_atual=usuario,
             jogo_id=jogo_id,
             usuario_id=usuario_id,
             tipo_autor=request.args.get("tipo_autor"),
@@ -294,6 +393,54 @@ def rota_excluir_review(review_id: int):
         usuario = _obter_usuario_autenticado()
         mensagem = excluir_review(usuario, review_id)
         return _resposta_ok(mensagem, 200)
+    except ErroServico as erro:
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
+    except Exception as erro:
+        return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
+
+
+# ---------------------------------------------------------------------------
+# 7. Comentários em Reviews e 8. Votos de Utilidade
+# ---------------------------------------------------------------------------
+
+
+@app.route("/reviews/<int:review_id>/comentarios", methods=["POST"])
+def rota_criar_comentario(review_id: int):
+    dados = _obter_json_requisicao()
+    if dados is None:
+        return _resposta_erro("O corpo da requisição deve ser um JSON válido.", 400)
+
+    try:
+        _garantir_tabelas_em_producao()
+        usuario = _obter_usuario_autenticado()
+        comentario = criar_comentario_review(usuario, review_id, dados)
+        return _resposta_ok(comentario, 201)
+    except ErroServico as erro:
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
+    except Exception as erro:
+        return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
+
+
+@app.route("/comentarios/<int:comentario_id>", methods=["DELETE"])
+def rota_excluir_comentario(comentario_id: int):
+    try:
+        _garantir_tabelas_em_producao()
+        usuario = _obter_usuario_autenticado()
+        mensagem = excluir_comentario_review(usuario, comentario_id)
+        return _resposta_ok(mensagem, 200)
+    except ErroServico as erro:
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
+    except Exception as erro:
+        return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
+
+
+@app.route("/reviews/<int:review_id>/voto", methods=["POST"])
+def rota_alternar_voto(review_id: int):
+    try:
+        _garantir_tabelas_em_producao()
+        usuario = _obter_usuario_autenticado()
+        resultado = alternar_voto_review(usuario, review_id)
+        return _resposta_ok(resultado, 200)
     except ErroServico as erro:
         return _resposta_erro(str(erro), erro.status_code, erro.erros)
     except Exception as erro:

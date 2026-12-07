@@ -3,31 +3,6 @@ const USERNAME_REGEX = /^[a-z0-9](?:[a-z0-9._]{1,28}[a-z0-9])$/;
 const EMAIL_REGEX = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 const URL_REGEX = /^https?:\/\/[^\s]+$/i;
 
-export const PLATAFORMAS = [
-  "PC",
-  "PS5",
-  "PS4",
-  "Xbox Series",
-  "Nintendo Switch",
-  "Mobile",
-  "Multiplataforma",
-  "Outro",
-] as const;
-
-export const GENEROS = [
-  "RPG",
-  "Ação",
-  "Aventura",
-  "FPS",
-  "Indie",
-  "Estratégia",
-  "Esportes",
-  "Terror",
-  "Simulação",
-  "Corrida",
-  "Outro",
-] as const;
-
 export const STATUS_JOGO = [
   "Finalizado",
   "Jogando",
@@ -160,8 +135,8 @@ export function validarJogoForm(dados: {
   titulo: string;
   desenvolvedora: string;
   ano_lancamento: string;
-  plataforma: string;
-  genero: string;
+  genero_ids: number[];
+  plataforma_ids: number[];
   sinopse: string;
   capa_url: string;
 }): Record<string, string> {
@@ -187,12 +162,12 @@ export function validarJogoForm(dados: {
     erros.ano_lancamento = "Informe um ano válido entre 1970 e 2035.";
   }
 
-  if (!dados.plataforma) {
-    erros.plataforma = "Selecione uma plataforma.";
+  if (dados.genero_ids.length === 0) {
+    erros.generos = "Selecione pelo menos um gênero.";
   }
 
-  if (!dados.genero) {
-    erros.genero = "Selecione um gênero.";
+  if (dados.plataforma_ids.length === 0) {
+    erros.plataformas = "Selecione pelo menos uma plataforma.";
   }
 
   const sinopse = dados.sinopse.trim();

@@ -2,26 +2,57 @@
 
 import { useState, type FormEvent } from "react";
 import { FormField } from "@/components/FormField";
-import { ApiError, atualizarJogo, criarJogo, type Jogo } from "@/lib/api";
-import { GENEROS, PLATAFORMAS, validarJogoForm } from "@/lib/validacoes";
+import {
+  ApiError,
+  atualizarJogo,
+  criarJogo,
+  type Desenvolvedora,
+  type Genero,
+  type Jogo,
+  type Plataforma,
+} from "@/lib/api";
+import { validarJogoForm } from "@/lib/validacoes";
 
 interface JogoModalProps {
   aberto: boolean;
   jogoEdicao: Jogo | null;
+  desenvolvedoras: Desenvolvedora[];
+  generos: Genero[];
+  plataformas: Plataforma[];
   onFechar: () => void;
   onSalvo: () => void;
 }
 
-export function JogoModal({ aberto, jogoEdicao, onFechar, onSalvo }: JogoModalProps) {
+export function JogoModal({
+  aberto,
+  jogoEdicao,
+  desenvolvedoras,
+  generos,
+  plataformas,
+  onFechar,
+  onSalvo,
+}: JogoModalProps) {
   const [titulo, setTitulo] = useState(jogoEdicao?.titulo ?? "");
-  const [desenvolvedora, setDesenvolvedora] = useState(jogoEdicao?.desenvolvedora ?? "");
+  const [desenvolvedora, setDesenvolvedora] = useState(
+    jogoEdicao?.desenvolvedora?.nome ?? ""
+  );
   const [anoLancamento, setAnoLancamento] = useState(
     jogoEdicao ? String(jogoEdicao.ano_lancamento) : String(new Date().getFullYear())
   );
-  const [plataforma, setPlataforma] = useState<string>(
-    jogoEdicao?.plataforma ?? PLATAFORMAS[6]
+  const [generoIds, setGeneroIds] = useState<number[]>(
+    jogoEdicao
+      ? jogoEdicao.generos.map((g) => g.id)
+      : generos[0]
+      ? [generos[0].id]
+      : []
   );
-  const [genero, setGenero] = useState<string>(jogoEdicao?.genero ?? GENEROS[0]);
+  const [plataformaIds, setPlataformaIds] = useState<number[]>(
+    jogoEdicao
+      ? jogoEdicao.plataformas.map((p) => p.id)
+      : plataformas[0]
+      ? [plataformas[0].id]
+      : []
+  );
   const [sinopse, setSinopse] = useState(jogoEdicao?.sinopse ?? "");
   const [capaUrl, setCapaUrl] = useState(jogoEdicao?.capa_url ?? "");
 
@@ -31,6 +62,14 @@ export function JogoModal({ aberto, jogoEdicao, onFechar, onSalvo }: JogoModalPr
 
   if (!aberto) return null;
 
+  function alternarItem(lista: number[], id: number, setter: (v: number[]) => void) {
+    if (lista.includes(id)) {
+      setter(lista.filter((item) => item !== id));
+    } else {
+      setter([...lista, id]);
+    }
+  }
+
   async function aoEnviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErroGeral(null);
@@ -39,8 +78,8 @@ export function JogoModal({ aberto, jogoEdicao, onFechar, onSalvo }: JogoModalPr
       titulo,
       desenvolvedora,
       ano_lancamento: anoLancamento,
-      plataforma,
-      genero,
+      genero_ids: generoIds,
+      plataforma_ids: plataformaIds,
       sinopse,
       capa_url: capaUrl,
     });
@@ -57,8 +96,8 @@ export function JogoModal({ aberto, jogoEdicao, onFechar, onSalvo }: JogoModalPr
         titulo: titulo.trim(),
         desenvolvedora: desenvolvedora.trim(),
         ano_lancamento: Number(anoLancamento),
-        plataforma,
-        genero,
+        genero_ids: generoIds,
+        plataforma_ids: plataformaIds,
         sinopse: sinopse.trim(),
         capa_url: capaUrl.trim() || undefined,
       };
@@ -87,7 +126,7 @@ export function JogoModal({ aberto, jogoEdicao, onFechar, onSalvo }: JogoModalPr
       aria-modal="true"
       aria-labelledby="modal-jogo-titulo"
     >
-      <div className="max-h-[92vh] w-full max-w-[620px] overflow-y-auto rounded-[28px] bg-white p-6 shadow-[0_8px_28px_rgba(60,64,67,0.22)] sm:p-8">
+      <div className="max-h-[92vh] w-full max-w-[650px] overflow-y-auto rounded-[28px] bg-white p-6 shadow-[0_8px_28px_rgba(60,64,67,0.22)] sm:p-8">
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2
@@ -97,7 +136,7 @@ export function JogoModal({ aberto, jogoEdicao, onFechar, onSalvo }: JogoModalPr
               {jogoEdicao ? "Editar jogo" : "Cadastrar novo jogo"}
             </h2>
             <p className="mt-1 text-[13px] text-[#5f6368]">
-              Jogos publicados ficam disponíveis para avaliação da crítica especializada e dos usuários.
+              Selecione a desenvolvedora, um ou mais gêneros e plataformas para publicar no catálogo.
             </p>
           </div>
           <button
@@ -134,15 +173,24 @@ export function JogoModal({ aberto, jogoEdicao, onFechar, onSalvo }: JogoModalPr
           />
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FormField
-              id="jogo_desenvolvedora"
-              label="Desenvolvedora"
-              placeholder="Ex: FromSoftware, Larian Studios"
-              value={desenvolvedora}
-              onChange={(e) => setDesenvolvedora(e.target.value)}
-              error={erros.desenvolvedora}
-              disabled={salvando}
-            />
+            <div>
+              <FormField
+                id="jogo_desenvolvedora"
+                label="Desenvolvedora"
+                list="lista-desenvolvedoras"
+                placeholder="Escolha ou digite uma nova..."
+                value={desenvolvedora}
+                onChange={(e) => setDesenvolvedora(e.target.value)}
+                error={erros.desenvolvedora}
+                helperText="Se não existir, será cadastrada automaticamente."
+                disabled={salvando}
+              />
+              <datalist id="lista-desenvolvedoras">
+                {desenvolvedoras.map((d) => (
+                  <option key={d.id} value={d.nome} />
+                ))}
+              </datalist>
+            </div>
 
             <FormField
               id="jogo_ano"
@@ -156,44 +204,68 @@ export function JogoModal({ aberto, jogoEdicao, onFechar, onSalvo }: JogoModalPr
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label htmlFor="jogo_plataforma" className="block text-[13px] font-medium text-[#3c4043]">
-                Plataforma
-              </label>
-              <select
-                id="jogo_plataforma"
-                value={plataforma}
-                onChange={(e) => setPlataforma(e.target.value)}
-                disabled={salvando}
-                className="w-full rounded-lg border border-[#dadce0] bg-white px-3 py-2.5 text-[14px] text-[#202124] hover:border-[#bdc1c6] focus:border-[#1a73e8]"
-              >
-                {PLATAFORMAS.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
+          {/* Multi-seleção de Gêneros (N:N) */}
+          <div className="space-y-1.5">
+            <span className="block text-[13px] font-medium text-[#3c4043]">
+              Gêneros ({generoIds.length} selecionado{generoIds.length === 1 ? "" : "s"})
+            </span>
+            <div className="flex flex-wrap gap-1.5 rounded-xl border border-[#dadce0] bg-[#f8f9fa] p-3">
+              {generos.map((g) => {
+                const ativo = generoIds.includes(g.id);
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    disabled={salvando}
+                    onClick={() => alternarItem(generoIds, g.id, setGeneroIds)}
+                    className={`rounded-full px-3 py-1 text-[12px] font-medium transition-colors ${
+                      ativo
+                        ? "bg-[#1a73e8] text-white"
+                        : "border border-[#dadce0] bg-white text-[#3c4043] hover:bg-[#e8f0fe]"
+                    }`}
+                  >
+                    {g.nome}
+                  </button>
+                );
+              })}
             </div>
+            {erros.generos && (
+              <p role="alert" className="text-[12px] text-[#d93025]">
+                {erros.generos}
+              </p>
+            )}
+          </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="jogo_genero" className="block text-[13px] font-medium text-[#3c4043]">
-                Gênero
-              </label>
-              <select
-                id="jogo_genero"
-                value={genero}
-                onChange={(e) => setGenero(e.target.value)}
-                disabled={salvando}
-                className="w-full rounded-lg border border-[#dadce0] bg-white px-3 py-2.5 text-[14px] text-[#202124] hover:border-[#bdc1c6] focus:border-[#1a73e8]"
-              >
-                {GENEROS.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
+          {/* Multi-seleção de Plataformas (N:N) */}
+          <div className="space-y-1.5">
+            <span className="block text-[13px] font-medium text-[#3c4043]">
+              Plataformas ({plataformaIds.length} selecionada{plataformaIds.length === 1 ? "" : "s"})
+            </span>
+            <div className="flex flex-wrap gap-1.5 rounded-xl border border-[#dadce0] bg-[#f8f9fa] p-3">
+              {plataformas.map((p) => {
+                const ativo = plataformaIds.includes(p.id);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    disabled={salvando}
+                    onClick={() => alternarItem(plataformaIds, p.id, setPlataformaIds)}
+                    className={`rounded-full px-3 py-1 text-[12px] font-medium transition-colors ${
+                      ativo
+                        ? "bg-[#1e8e3e] text-white"
+                        : "border border-[#dadce0] bg-white text-[#3c4043] hover:bg-[#e6f4ea]"
+                    }`}
+                  >
+                    {p.nome}
+                  </button>
+                );
+              })}
             </div>
+            {erros.plataformas && (
+              <p role="alert" className="text-[12px] text-[#d93025]">
+                {erros.plataformas}
+              </p>
+            )}
           </div>
 
           <FormField

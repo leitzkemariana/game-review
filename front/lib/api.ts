@@ -9,6 +9,26 @@ export interface Usuario {
   criado_em: string | null;
 }
 
+export interface Desenvolvedora {
+  id: number;
+  nome: string;
+  pais: string | null;
+  site_url: string | null;
+  criado_em: string | null;
+}
+
+export interface Genero {
+  id: number;
+  nome: string;
+  descricao: string | null;
+}
+
+export interface Plataforma {
+  id: number;
+  nome: string;
+  fabricante: string | null;
+}
+
 export interface ReviewAutor {
   id: number;
   nome: string;
@@ -16,13 +36,22 @@ export interface ReviewAutor {
   tipo: TipoUsuario;
 }
 
+export interface ComentarioReview {
+  id: number;
+  review_id: number;
+  usuario_id: number;
+  conteudo: string;
+  criado_em: string | null;
+  autor?: ReviewAutor;
+}
+
 export interface ReviewJogoResumo {
   id: number;
   titulo: string;
-  plataforma: string;
-  genero: string;
-  desenvolvedora: string;
   ano_lancamento: number;
+  desenvolvedora: string;
+  generos: string[];
+  plataformas: string[];
 }
 
 export interface Review {
@@ -34,6 +63,10 @@ export interface Review {
   resumo: string;
   comentario: string;
   criado_em: string | null;
+  votos_uteis: number;
+  usuario_votou_util: boolean;
+  total_comentarios: number;
+  comentarios: ComentarioReview[];
   autor?: ReviewAutor;
   jogo?: ReviewJogoResumo;
 }
@@ -41,12 +74,13 @@ export interface Review {
 export interface Jogo {
   id: number;
   titulo: string;
-  desenvolvedora: string;
   ano_lancamento: number;
-  plataforma: string;
-  genero: string;
   sinopse: string;
   capa_url: string | null;
+  desenvolvedora_id: number;
+  desenvolvedora: Desenvolvedora | null;
+  generos: Genero[];
+  plataformas: Plataforma[];
   admin_id: number | null;
   criado_em: string | null;
   nota_media: number | null;
@@ -78,6 +112,9 @@ export interface DashboardDados {
   jogos: Jogo[];
   minhas_reviews: Review[];
   reviews_recentes: Review[];
+  desenvolvedoras: Desenvolvedora[];
+  generos: Genero[];
+  plataformas: Plataforma[];
 }
 
 export interface AuthResposta {
@@ -89,10 +126,16 @@ export interface JogoPayload {
   titulo: string;
   desenvolvedora: string;
   ano_lancamento: number;
-  plataforma: string;
-  genero: string;
+  genero_ids: number[];
+  plataforma_ids: number[];
   sinopse: string;
   capa_url?: string;
+}
+
+export interface VotoReviewResposta {
+  review_id: number;
+  votos_uteis: number;
+  usuario_votou_util: boolean;
 }
 
 export class ApiError extends Error {
@@ -227,10 +270,6 @@ export async function fazerLogin(payload: {
   });
 }
 
-export async function obterPerfil(): Promise<Usuario> {
-  return requisitar<Usuario>("/auth/me", { method: "GET" }, true);
-}
-
 export async function obterDashboard(): Promise<DashboardDados> {
   return requisitar<DashboardDados>("/dashboard", { method: "GET" }, true);
 }
@@ -283,11 +322,31 @@ export async function criarReview(payload: {
 }
 
 export async function excluirReview(reviewId: number): Promise<string> {
-  return requisitar<string>(
-    `/reviews/${reviewId}`,
+  return requisitar<string>(`/reviews/${reviewId}`, { method: "DELETE" }, true);
+}
+
+export async function alternarVotoReview(reviewId: number): Promise<VotoReviewResposta> {
+  return requisitar<VotoReviewResposta>(
+    `/reviews/${reviewId}/voto`,
+    { method: "POST" },
+    true
+  );
+}
+
+export async function criarComentarioReview(
+  reviewId: number,
+  conteudo: string
+): Promise<ComentarioReview> {
+  return requisitar<ComentarioReview>(
+    `/reviews/${reviewId}/comentarios`,
     {
-      method: "DELETE",
+      method: "POST",
+      body: JSON.stringify({ conteudo }),
     },
     true
   );
+}
+
+export async function excluirComentarioReview(comentarioId: number): Promise<string> {
+  return requisitar<string>(`/comentarios/${comentarioId}`, { method: "DELETE" }, true);
 }
