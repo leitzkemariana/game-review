@@ -1,0 +1,111 @@
+"""Configurações centrais da aplicação Flask e do SQLAlchemy 2.x."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+from dotenv import load_dotenv
+from flask import Flask, jsonify, request
+from flask_cors import CORS
+from sqlalchemy import ForeignKey, String, create_engine, select
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    joinedload,
+    mapped_column,
+    relationship,
+    scoped_session,
+    selectinload,
+    sessionmaker,
+)
+from sqlalchemy.pool import NullPool
+
+# Carrega variáveis de ambiente do arquivo .env localizado na raiz da pasta api/
+_ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
+load_dotenv(dotenv_path=_ENV_PATH)
+load_dotenv()
+
+
+def normalizar_url_mysql(url: str) -> str:
+    """Converte o prefixo mysql:// para o driver PyMySQL (mysql+pymysql://)."""
+    url_limpa = url.strip()
+    if url_limpa.startswith("mysql://"):
+        return "mysql+pymysql://" + url_limpa[len("mysql://") :]
+    return url_limpa
+
+
+def obter_url_banco() -> str:
+    """Obtém e normaliza a URL de conexão a partir de DATABASE_URL (ou MYSQL_URL)."""
+    url_bruta = os.getenv("DATABASE_URL") or os.getenv("MYSQL_URL")
+    if not url_bruta or not url_bruta.strip():
+        raise RuntimeError(
+            "A variável de ambiente DATABASE_URL não está definida. "
+            "Configure-a no arquivo .env ou nas variáveis de ambiente da Vercel."
+        )
+    return normalizar_url_mysql(url_bruta)
+
+
+DATABASE_URL = obter_url_banco()
+
+# Em ambiente serverless (Vercel), NullPool evita conexões ociosas abertas;
+# em execução contínua com MySQL, pool_pre_ping e pool_recycle evitam conexões expiradas.
+_engine_kwargs: dict[str, Any] = {"pool_pre_ping": True}
+if DATABASE_URL.startswith("mysql+pymysql://"):
+    if os.getenv("VERCEL"):
+        _engine_kwargs = {"poolclass": NullPool}
+    else:
+        _engine_kwargs["pool_recycle"] = 280
+
+engine = create_engine(DATABASE_URL, **_engine_kwargs)
+
+SessionLocal = sessionmaker(
+    bind=engine,
+    autoflush=False,
+    expire_on_commit=False,
+)
+db_session = scoped_session(SessionLocal)
+
+
+class Base(DeclarativeBase):
+    """Classe base declarativa do SQLAlchemy 2.x."""
+
+
+app = Flask(__name__)
+app.json.ensure_ascii = False
+CORS(app)
+
+
+@app.teardown_appcontext
+def encerrar_sessao(exception: BaseException | None = None) -> None:
+    """Remove a sessão com escopo ao final de cada requisição."""
+    db_session.remove()
+
+
+__all__ = [
+    "Base",
+    "CORS",
+    "DATABASE_URL",
+    "DeclarativeBase",
+    "Flask",
+    "ForeignKey",
+    "IntegrityError",
+    "Mapped",
+    "SQLAlchemyError",
+    "SessionLocal",
+    "String",
+    "app",
+    "db_session",
+    "engine",
+    "joinedload",
+    "jsonify",
+    "mapped_column",
+    "normalizar_url_mysql",
+    "obter_url_banco",
+    "relationship",
+    "request",
+    "select",
+    "selectinload",
+]
