@@ -1,6 +1,6 @@
 # GameReview
 
-Sistema full-stack de **review de jogos** com interface limpa inspirada no padrão visual do Google, desenvolvido com **Next.js (React + TypeScript + Tailwind CSS)** no frontend e **Python (Flask + SQLAlchemy 2.x + MySQL)** no backend.
+Sistema full-stack de **review de jogos** com interface limpa inspirada no padrão visual do Google, desenvolvido com **Next.js (React + TypeScript + Tailwind CSS)** no frontend e **Python (Flask + SQLAlchemy 2.x + PostgreSQL)** no backend.
 
 ## Documentação do projeto
 
@@ -22,19 +22,19 @@ O sistema possui controle de acesso baseado em papéis (**RBAC**) com três tipo
 ## Stack tecnológica
 
 - **Frontend (`front/`)**: Next.js 16, React 19, TypeScript, Tailwind CSS 4.
-- **Backend (`api/`)**: Python 3.11+, Flask 3.1, flask-cors, SQLAlchemy 2.x, PyMySQL, cryptography, Werkzeug, itsdangerous, gerenciado com `uv`.
-- **Banco de Dados**: MySQL 8+.
+- **Backend (`api/`)**: Python 3.11+, Flask 3.1, flask-cors, SQLAlchemy 2.x, psycopg v3 (`psycopg[binary]`), Werkzeug, itsdangerous, gerenciado com `uv`.
+- **Banco de Dados**: PostgreSQL 15+ (local ou gerenciado na nuvem via Vercel Storage / Neon).
 - **Testes**: `pytest` (backend), `ESLint` e `tsc` (frontend).
 
 ## Como executar localmente
 
 ### Pré-requisitos
 
-- [MySQL](https://dev.mysql.com/) em execução localmente (ou instância remota)
+- [PostgreSQL](https://www.postgresql.org/) em execução localmente (ou banco na nuvem, como Neon via Vercel Storage)
 - [uv](https://docs.astral.sh/uv/) instalado
 - [Node.js](https://nodejs.org/) 20+ e `npm`
 
-### 1. Criar o banco de dados no MySQL
+### 1. Criar o banco de dados no PostgreSQL
 
 ```sql
 CREATE DATABASE game_review;
@@ -42,7 +42,7 @@ CREATE DATABASE game_review;
 
 ### 2. Configurar e iniciar o Backend (`api/`)
 
-Copie o arquivo de exemplo e configure a URL do MySQL:
+Copie o arquivo de exemplo e configure a URL do PostgreSQL:
 
 ```bash
 cd api
@@ -52,7 +52,7 @@ cp .env.example .env
 Exemplo de `api/.env`:
 
 ```env
-DATABASE_URL="mysql://usuario:senha@localhost:3306/game_review"
+DATABASE_URL="postgresql://usuario:senha@localhost:5432/game_review"
 SECRET_KEY="sua-chave-secreta"
 ```
 
@@ -97,7 +97,7 @@ npx tsc --noEmit
 | Método   | Rota             | Permissão           | Descrição                                          |
 | -------- | ---------------- | ------------------- | -------------------------------------------------- |
 | `GET`    | `/`              | Pública             | Status da API                                      |
-| `POST`   | `/criar-tabelas` | Pública             | Cria/sincroniza tabelas no MySQL                   |
+| `POST`   | `/criar-tabelas` | Pública             | Cria/sincroniza tabelas no PostgreSQL              |
 | `POST`   | `/auth/registro` | Pública             | Cadastra usuário (`usuario`, `critica` ou `admin`) |
 | `POST`   | `/auth/login`    | Pública             | Login por e-mail ou `@username`                    |
 | `GET`    | `/auth/me`       | Autenticado         | Perfil do usuário logado                           |

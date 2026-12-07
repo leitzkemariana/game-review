@@ -1,14 +1,13 @@
 [project]
 name = "gamereview-api"
 version = "0.1.0"
-description = "Backend Flask com SQLAlchemy 2.x e MySQL para o sistema de reviews de jogos GameReview"
+description = "Backend Flask com SQLAlchemy 2.x e PostgreSQL para o sistema de reviews de jogos GameReview"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "cryptography>=43.0.0",
     "flask>=3.1.0",
     "flask-cors>=5.0.0",
-    "pymysql>=1.1.1",
+    "psycopg[binary]>=3.2.0",
     "python-dotenv>=1.0.1",
     "sqlalchemy>=2.0.36",
 ]

@@ -1,6 +1,6 @@
-# API GameReview (Flask + SQLAlchemy 2.x + MySQL)
+# API GameReview (Flask + SQLAlchemy 2.x + PostgreSQL)
 
-Backend REST em Python construído com **Flask**, **flask-cors**, **SQLAlchemy 2.x** e driver **PyMySQL** para MySQL, gerenciado com **uv**.
+Backend REST em Python construído com **Flask**, **flask-cors**, **SQLAlchemy 2.x** e driver **psycopg (v3)** para PostgreSQL, gerenciado com **uv**.
 
 ## Perfis de usuário
 

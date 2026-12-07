@@ -16,7 +16,7 @@ import pytest  # noqa: E402
 from sqlalchemy import create_engine  # noqa: E402
 
 from index import app as vercel_app  # noqa: E402
-from src.configuracoes import Base, db_session, engine, normalizar_url_mysql  # noqa: E402
+from src.configuracoes import Base, db_session, engine, normalizar_url_postgres  # noqa: E402
 
 
 @atexit.register
@@ -52,15 +52,21 @@ def _registrar(client, nome: str, username: str, email: str, tipo: str = "usuari
     return resp.get_json()["detalhes"]["token"]
 
 
-def test_normalizar_url_mysql():
+def test_normalizar_url_postgres():
     assert (
-        normalizar_url_mysql("mysql://user:pass@host:3306/db?charset=utf8mb4")
-        == "mysql+pymysql://user:pass@host:3306/db?charset=utf8mb4"
+        normalizar_url_postgres("postgres://user:pass@host:5432/db?sslmode=require")
+        == "postgresql+psycopg://user:pass@host:5432/db?sslmode=require"
     )
-    mysql_engine = create_engine(normalizar_url_mysql("mysql://user:pass@localhost:3306/db"))
-    assert mysql_engine.dialect.name == "mysql"
-    assert mysql_engine.dialect.driver == "pymysql"
-    mysql_engine.dispose()
+    assert (
+        normalizar_url_postgres("postgresql://user:pass@host:5432/db?sslmode=require")
+        == "postgresql+psycopg://user:pass@host:5432/db?sslmode=require"
+    )
+    pg_engine = create_engine(
+        normalizar_url_postgres("postgresql://user:pass@localhost:5432/db")
+    )
+    assert pg_engine.dialect.name == "postgresql"
+    assert pg_engine.dialect.driver == "psycopg"
+    pg_engine.dispose()
 
 
 def test_oito_entidades_e_permissoes_completas(client):

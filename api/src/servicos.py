@@ -265,24 +265,41 @@ def _sincronizar_esquema_legado() -> None:
                 db_session.commit()
 
                 with engine.begin() as conn:
-                    conn.execute(
-                        text(
-                            "INSERT IGNORE INTO jogo_generos (jogo_id, genero_id) VALUES (:j, :g)"
-                        ),
-                        {"j": row["id"], "g": gen.id},
-                    )
-                    for p in plats:
+                    if engine.dialect.name == "postgresql":
                         conn.execute(
                             text(
-                                "INSERT IGNORE INTO jogo_plataformas (jogo_id, plataforma_id) VALUES (:j, :p)"
+                                "INSERT INTO jogo_generos (jogo_id, genero_id) VALUES (:j, :g) "
+                                "ON CONFLICT DO NOTHING"
                             ),
-                            {"j": row["id"], "p": p.id},
+                            {"j": row["id"], "g": gen.id},
                         )
+                        for p in plats:
+                            conn.execute(
+                                text(
+                                    "INSERT INTO jogo_plataformas (jogo_id, plataforma_id) "
+                                    "VALUES (:j, :p) ON CONFLICT DO NOTHING"
+                                ),
+                                {"j": row["id"], "p": p.id},
+                            )
+                    else:
+                        conn.execute(
+                            text(
+                                "INSERT OR IGNORE INTO jogo_generos (jogo_id, genero_id) VALUES (:j, :g)"
+                            ),
+                            {"j": row["id"], "g": gen.id},
+                        )
+                        for p in plats:
+                            conn.execute(
+                                text(
+                                    "INSERT OR IGNORE INTO jogo_plataformas (jogo_id, plataforma_id) VALUES (:j, :p)"
+                                ),
+                                {"j": row["id"], "p": p.id},
+                            )
 
             with engine.begin() as conn:
-                if engine.dialect.name == "mysql":
+                if engine.dialect.name == "postgresql":
                     conn.execute(
-                        text("ALTER TABLE jogos MODIFY COLUMN desenvolvedora_id INT NOT NULL")
+                        text("ALTER TABLE jogos ALTER COLUMN desenvolvedora_id SET NOT NULL")
                     )
                     conn.execute(
                         text(
