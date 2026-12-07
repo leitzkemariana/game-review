@@ -91,9 +91,27 @@ class Base(DeclarativeBase):
     """Classe base declarativa do SQLAlchemy 2.x."""
 
 
+class _PrefixoApiMiddleware:
+    """Permite que a API responda tanto em `/<rota>` quanto montada sob `/api/<rota>`."""
+
+    def __init__(self, wsgi_app: Any, prefixo: str = "/api") -> None:
+        self.wsgi_app = wsgi_app
+        self.prefixo = prefixo.rstrip("/")
+
+    def __call__(self, environ: dict[str, Any], start_response: Any) -> Any:
+        caminho = environ.get("PATH_INFO", "")
+        if caminho == self.prefixo or caminho.startswith(f"{self.prefixo}/"):
+            novo_caminho = caminho[len(self.prefixo) :] or "/"
+            environ = dict(environ)
+            environ["SCRIPT_NAME"] = environ.get("SCRIPT_NAME", "") + self.prefixo
+            environ["PATH_INFO"] = novo_caminho
+        return self.wsgi_app(environ, start_response)
+
+
 app = Flask(__name__)
 app.config["SECRET_KEY"] = SECRET_KEY
 app.json.ensure_ascii = False
+app.wsgi_app = _PrefixoApiMiddleware(app.wsgi_app)  # type: ignore[method-assign]
 CORS(
     app,
     resources={r"/*": {"origins": "*"}},

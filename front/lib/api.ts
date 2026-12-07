@@ -161,7 +161,7 @@ export function rotuloTipoUsuario(tipo: TipoUsuario): string {
   }
 }
 
-const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:5000").replace(/\/$/, "");
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || "/api").replace(/\/$/, "");
 const TOKEN_KEY = "gamereview_token";
 const USER_KEY = "gamereview_user";
 

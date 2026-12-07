@@ -237,3 +237,27 @@ def test_oito_entidades_e_permissoes_completas(client):
     assert client.delete(f"/comentarios/{comentario_id}", headers=h_admin).status_code == 200
     assert client.delete(f"/jogos/{jogo_id}", headers=h_admin).status_code == 200
     assert client.get("/jogos", headers=h_user).get_json()["detalhes"] == []
+
+
+def test_rotas_com_prefixo_api_para_vercel_services(client):
+    assert client.get("/api").status_code == 200
+    assert client.get("/api/").status_code == 200
+    assert client.post("/api/criar-tabelas").status_code == 200
+
+    resp_reg = client.post(
+        "/api/auth/registro",
+        json={
+            "nome": "Lucas Vercel",
+            "username": "lucas.vercel",
+            "email": "lucas@example.com",
+            "tipo": "usuario",
+            "senha": "Gamer@2026",
+            "confirmar_senha": "Gamer@2026",
+        },
+    )
+    assert resp_reg.status_code == 201
+    token = resp_reg.get_json()["detalhes"]["token"]
+
+    resp_me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert resp_me.status_code == 200
+    assert resp_me.get_json()["detalhes"]["username"] == "lucas.vercel"
