@@ -16,7 +16,13 @@ import pytest  # noqa: E402
 from sqlalchemy import create_engine  # noqa: E402
 
 from index import app as vercel_app  # noqa: E402
-from src.configuracoes import Base, db_session, engine, normalizar_url_postgres  # noqa: E402
+from src.configuracoes import (  # noqa: E402
+    Base,
+    db_session,
+    engine,
+    normalizar_url_postgres,
+    obter_url_banco,
+)
 
 
 @atexit.register
@@ -62,11 +68,24 @@ def test_normalizar_url_postgres():
         == "postgresql+psycopg://user:pass@host:5432/db?sslmode=require"
     )
     pg_engine = create_engine(
-        normalizar_url_postgres("postgresql://user:pass@localhost:5432/db")
+        normalizar_url_postgres("postgresql://user:pass@localhost:5432/db"),
+        connect_args={"prepare_threshold": None},
     )
     assert pg_engine.dialect.name == "postgresql"
     assert pg_engine.dialect.driver == "psycopg"
     pg_engine.dispose()
+
+
+def test_obter_url_banco_com_prefixo_storage_neon(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("POSTGRES_URL", raising=False)
+    monkeypatch.setenv(
+        "STORAGE_DATABASE_URL",
+        "postgresql://neondb_owner:secret@ep-demo-pooler.sa-east-1.aws.neon.tech/neondb?sslmode=require",
+    )
+    assert obter_url_banco() == (
+        "postgresql+psycopg://neondb_owner:secret@ep-demo-pooler.sa-east-1.aws.neon.tech/neondb?sslmode=require"
+    )
 
 
 def test_oito_entidades_e_permissoes_completas(client):

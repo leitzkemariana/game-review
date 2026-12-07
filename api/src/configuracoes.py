@@ -58,12 +58,18 @@ def normalizar_url_postgres(url: str) -> str:
 
 
 def obter_url_banco() -> str:
-    """Obtém e normaliza a URL de conexão a partir de DATABASE_URL (ou POSTGRES_URL)."""
-    url_bruta = os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL")
+    """Obtém e normaliza a URL de conexão PostgreSQL a partir das variáveis de ambiente."""
+    url_bruta = (
+        os.getenv("DATABASE_URL")
+        or os.getenv("POSTGRES_URL")
+        or os.getenv("STORAGE_DATABASE_URL")
+        or os.getenv("STORAGE_POSTGRES_URL")
+    )
     if not url_bruta or not url_bruta.strip():
         raise RuntimeError(
-            "A variável de ambiente DATABASE_URL (ou POSTGRES_URL) não está definida. "
-            "Configure-a no arquivo .env ou conecte um banco PostgreSQL na aba Storage da Vercel."
+            "Nenhuma URL de banco PostgreSQL foi encontrada "
+            "(DATABASE_URL, POSTGRES_URL, STORAGE_DATABASE_URL ou STORAGE_POSTGRES_URL). "
+            "Configure-a no arquivo .env ou conecte o banco Neon na aba Storage da Vercel."
         )
     return normalizar_url_postgres(url_bruta)
 
@@ -72,12 +78,16 @@ DATABASE_URL = obter_url_banco()
 SECRET_KEY = os.getenv("SECRET_KEY", "gamereview-dev-secret-key-altere-em-producao")
 TOKEN_EXPIRACAO_SEGUNDOS = int(os.getenv("TOKEN_EXPIRACAO_SEGUNDOS", str(7 * 24 * 3600)))
 
-# Em ambiente serverless (Vercel), NullPool evita conexões ociosas abertas;
+# Em ambiente serverless (Vercel), NullPool evita conexões ociosas abertas e
+# prepare_threshold=None garante compatibilidade total com poolers (Neon/PgBouncer);
 # em execução contínua com PostgreSQL, pool_pre_ping e pool_recycle evitam conexões expiradas.
 _engine_kwargs: dict[str, Any] = {"pool_pre_ping": True}
 if DATABASE_URL.startswith("postgresql+psycopg://"):
     if os.getenv("VERCEL"):
-        _engine_kwargs = {"poolclass": NullPool}
+        _engine_kwargs = {
+            "poolclass": NullPool,
+            "connect_args": {"prepare_threshold": None},
+        }
     else:
         _engine_kwargs["pool_recycle"] = 280
 
