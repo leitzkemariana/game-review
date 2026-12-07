@@ -9,7 +9,20 @@ from typing import Any
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request
 from flask_cors import CORS
-from sqlalchemy import ForeignKey, String, create_engine, select
+from sqlalchemy import (
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    create_engine,
+    func,
+    inspect,
+    select,
+    text,
+)
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import (
     DeclarativeBase,
@@ -49,6 +62,8 @@ def obter_url_banco() -> str:
 
 
 DATABASE_URL = obter_url_banco()
+SECRET_KEY = os.getenv("SECRET_KEY", "gamereview-dev-secret-key-altere-em-producao")
+TOKEN_EXPIRACAO_SEGUNDOS = int(os.getenv("TOKEN_EXPIRACAO_SEGUNDOS", str(7 * 24 * 3600)))
 
 # Em ambiente serverless (Vercel), NullPool evita conexões ociosas abertas;
 # em execução contínua com MySQL, pool_pre_ping e pool_recycle evitam conexões expiradas.
@@ -74,8 +89,14 @@ class Base(DeclarativeBase):
 
 
 app = Flask(__name__)
+app.config["SECRET_KEY"] = SECRET_KEY
 app.json.ensure_ascii = False
-CORS(app)
+CORS(
+    app,
+    resources={r"/*": {"origins": "*"}},
+    allow_headers=["Content-Type", "Authorization"],
+    methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+)
 
 
 @app.teardown_appcontext
@@ -88,17 +109,26 @@ __all__ = [
     "Base",
     "CORS",
     "DATABASE_URL",
+    "DateTime",
     "DeclarativeBase",
     "Flask",
+    "Float",
     "ForeignKey",
+    "Integer",
     "IntegrityError",
     "Mapped",
+    "SECRET_KEY",
     "SQLAlchemyError",
     "SessionLocal",
     "String",
+    "TOKEN_EXPIRACAO_SEGUNDOS",
+    "Text",
+    "UniqueConstraint",
     "app",
     "db_session",
     "engine",
+    "func",
+    "inspect",
     "joinedload",
     "jsonify",
     "mapped_column",
@@ -108,4 +138,5 @@ __all__ = [
     "request",
     "select",
     "selectinload",
+    "text",
 ]

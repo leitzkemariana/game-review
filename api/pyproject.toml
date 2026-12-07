@@ -1,7 +1,7 @@
 [project]
-name = "pessoas-celulares-api"
+name = "gamereview-api"
 version = "0.1.0"
-description = "Backend Flask com SQLAlchemy 2.x e MySQL para gerenciamento de Pessoas e Celulares"
+description = "Backend Flask com SQLAlchemy 2.x e MySQL para o sistema de reviews de jogos GameReview"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

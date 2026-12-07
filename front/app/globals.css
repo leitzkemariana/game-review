@@ -1,26 +1,37 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --surface: #ffffff;
+  --surface-subtle: #f8f9fa;
+  --surface-tint: #f0f4f9;
+  --ink: #202124;
+  --ink-secondary: #5f6368;
+  --border-subtle: #dadce0;
+  --google-blue: #1a73e8;
+  --google-blue-hover: #1557b0;
+  --google-blue-soft: #e8f0fe;
+  --google-red: #d93025;
+  --google-green: #1e8e3e;
+  --google-yellow: #f9ab00;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --font-sans: var(--font-inter), "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: var(--font-display), var(--font-inter), "Segoe UI", Roboto, sans-serif;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--surface-subtle);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+/* Foco limpo estilo Material / Google */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--google-blue);
+  outline-offset: 2px;
 }

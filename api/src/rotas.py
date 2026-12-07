@@ -1,32 +1,54 @@
-"""Rotas Flask da API, utilizando exclusivamente a camada de serviços."""
+"""Rotas Flask da API GameReview, utilizando exclusivamente a camada de serviços."""
 
 from __future__ import annotations
 
 from typing import Any
 
 from src.configuracoes import app, jsonify, request
+from src.modelos import Usuario
 from src.servicos import (
+    ErroAutenticacao,
     ErroServico,
-    atualizar_celular,
-    atualizar_pessoa,
-    buscar_celular,
-    buscar_pessoa,
-    criar_celular,
-    criar_pessoa,
+    atualizar_jogo,
+    autenticar_usuario,
+    buscar_jogo,
+    criar_jogo,
+    criar_review,
     criar_tabelas,
-    excluir_celular,
-    excluir_pessoa,
-    listar_celulares,
-    listar_pessoas,
+    excluir_jogo,
+    excluir_review,
+    listar_jogos,
+    listar_reviews,
+    obter_dashboard,
+    registrar_usuario,
+    validar_token_usuario,
 )
+
+_tabelas_inicializadas = False
+
+
+def _garantir_tabelas_em_producao() -> None:
+    """Garante a criação/sincronização automática das tabelas fora dos testes."""
+    global _tabelas_inicializadas
+    if _tabelas_inicializadas or app.config.get("TESTING"):
+        return
+    criar_tabelas()
+    _tabelas_inicializadas = True
 
 
 def _resposta_ok(detalhes: Any, status_code: int = 200):
     return jsonify({"resultado": "ok", "detalhes": detalhes}), status_code
 
 
-def _resposta_erro(mensagem: str, status_code: int = 500):
-    return jsonify({"resultado": "erro", "detalhes": mensagem}), status_code
+def _resposta_erro(
+    mensagem: str,
+    status_code: int = 500,
+    erros: dict[str, str] | None = None,
+):
+    corpo: dict[str, Any] = {"resultado": "erro", "detalhes": mensagem}
+    if erros:
+        corpo["erros"] = erros
+    return jsonify(corpo), status_code
 
 
 def _obter_json_requisicao() -> dict[str, Any] | None:
@@ -36,14 +58,22 @@ def _obter_json_requisicao() -> dict[str, Any] | None:
     return dados
 
 
+def _obter_usuario_autenticado() -> Usuario:
+    auth_header = request.headers.get("Authorization", "")
+    if not auth_header.startswith("Bearer "):
+        raise ErroAutenticacao("Autenticação obrigatória. Faça login para continuar.")
+    token = auth_header[len("Bearer ") :].strip()
+    return validar_token_usuario(token)
+
+
 # ---------------------------------------------------------------------------
-# Rota inicial e criação de tabelas
+# Saúde da API e criação de tabelas
 # ---------------------------------------------------------------------------
 
 
 @app.route("/", methods=["GET"])
 def rota_inicio():
-    return _resposta_ok("API de Pessoas e Celulares em execução.")
+    return _resposta_ok("API GameReview em execução.")
 
 
 @app.route("/criar-tabelas", methods=["POST"])
@@ -52,151 +82,220 @@ def rota_criar_tabelas():
         mensagem = criar_tabelas()
         return _resposta_ok(mensagem, 200)
     except ErroServico as erro:
-        return _resposta_erro(str(erro), erro.status_code)
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
     except Exception as erro:
         return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
 
 
 # ---------------------------------------------------------------------------
-# Rotas de Pessoa (/pessoas)
+# Autenticação (/auth)
 # ---------------------------------------------------------------------------
 
 
-@app.route("/pessoas", methods=["GET"])
-def rota_listar_pessoas():
-    try:
-        pessoas = listar_pessoas()
-        return _resposta_ok(pessoas, 200)
-    except ErroServico as erro:
-        return _resposta_erro(str(erro), erro.status_code)
-    except Exception as erro:
-        return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
-
-
-@app.route("/pessoas/<int:pessoa_id>", methods=["GET"])
-def rota_buscar_pessoa(pessoa_id: int):
-    try:
-        pessoa = buscar_pessoa(pessoa_id)
-        return _resposta_ok(pessoa, 200)
-    except ErroServico as erro:
-        return _resposta_erro(str(erro), erro.status_code)
-    except Exception as erro:
-        return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
-
-
-@app.route("/pessoas", methods=["POST"])
-def rota_criar_pessoa():
+@app.route("/auth/registro", methods=["POST"])
+def rota_registro():
     dados = _obter_json_requisicao()
     if dados is None:
         return _resposta_erro("O corpo da requisição deve ser um JSON válido.", 400)
 
     try:
-        pessoa = criar_pessoa(dados)
-        return _resposta_ok(pessoa, 201)
+        _garantir_tabelas_em_producao()
+        resultado = registrar_usuario(dados)
+        return _resposta_ok(resultado, 201)
     except ErroServico as erro:
-        return _resposta_erro(str(erro), erro.status_code)
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
     except Exception as erro:
         return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
 
 
-@app.route("/pessoas/<int:pessoa_id>", methods=["PUT"])
-def rota_atualizar_pessoa(pessoa_id: int):
+@app.route("/auth/login", methods=["POST"])
+def rota_login():
     dados = _obter_json_requisicao()
     if dados is None:
         return _resposta_erro("O corpo da requisição deve ser um JSON válido.", 400)
 
     try:
-        pessoa = atualizar_pessoa(pessoa_id, dados)
-        return _resposta_ok(pessoa, 200)
+        _garantir_tabelas_em_producao()
+        resultado = autenticar_usuario(dados)
+        return _resposta_ok(resultado, 200)
     except ErroServico as erro:
-        return _resposta_erro(str(erro), erro.status_code)
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
     except Exception as erro:
         return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
 
 
-@app.route("/pessoas/<int:pessoa_id>", methods=["DELETE"])
-def rota_excluir_pessoa(pessoa_id: int):
+@app.route("/auth/me", methods=["GET"])
+def rota_me():
     try:
-        mensagem = excluir_pessoa(pessoa_id)
+        _garantir_tabelas_em_producao()
+        usuario = _obter_usuario_autenticado()
+        return _resposta_ok(usuario.to_dict(), 200)
+    except ErroServico as erro:
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
+    except Exception as erro:
+        return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
+
+
+# ---------------------------------------------------------------------------
+# Catálogo de Jogos (/jogos)
+# ---------------------------------------------------------------------------
+
+
+@app.route("/jogos", methods=["GET"])
+def rota_listar_jogos():
+    try:
+        _garantir_tabelas_em_producao()
+        usuario = _obter_usuario_autenticado()
+        jogos = listar_jogos(
+            usuario_atual=usuario,
+            busca=request.args.get("q"),
+            genero=request.args.get("genero"),
+            plataforma=request.args.get("plataforma"),
+        )
+        return _resposta_ok(jogos, 200)
+    except ErroServico as erro:
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
+    except Exception as erro:
+        return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
+
+
+@app.route("/jogos/<int:jogo_id>", methods=["GET"])
+def rota_buscar_jogo(jogo_id: int):
+    try:
+        _garantir_tabelas_em_producao()
+        usuario = _obter_usuario_autenticado()
+        jogo = buscar_jogo(jogo_id, usuario_atual=usuario)
+        return _resposta_ok(jogo, 200)
+    except ErroServico as erro:
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
+    except Exception as erro:
+        return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
+
+
+@app.route("/jogos", methods=["POST"])
+def rota_criar_jogo():
+    dados = _obter_json_requisicao()
+    if dados is None:
+        return _resposta_erro("O corpo da requisição deve ser um JSON válido.", 400)
+
+    try:
+        _garantir_tabelas_em_producao()
+        usuario = _obter_usuario_autenticado()
+        jogo = criar_jogo(usuario, dados)
+        return _resposta_ok(jogo, 201)
+    except ErroServico as erro:
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
+    except Exception as erro:
+        return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
+
+
+@app.route("/jogos/<int:jogo_id>", methods=["PUT"])
+def rota_atualizar_jogo(jogo_id: int):
+    dados = _obter_json_requisicao()
+    if dados is None:
+        return _resposta_erro("O corpo da requisição deve ser um JSON válido.", 400)
+
+    try:
+        _garantir_tabelas_em_producao()
+        usuario = _obter_usuario_autenticado()
+        jogo = atualizar_jogo(usuario, jogo_id, dados)
+        return _resposta_ok(jogo, 200)
+    except ErroServico as erro:
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
+    except Exception as erro:
+        return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
+
+
+@app.route("/jogos/<int:jogo_id>", methods=["DELETE"])
+def rota_excluir_jogo(jogo_id: int):
+    try:
+        _garantir_tabelas_em_producao()
+        usuario = _obter_usuario_autenticado()
+        mensagem = excluir_jogo(usuario, jogo_id)
         return _resposta_ok(mensagem, 200)
     except ErroServico as erro:
-        return _resposta_erro(str(erro), erro.status_code)
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
     except Exception as erro:
         return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
 
 
 # ---------------------------------------------------------------------------
-# Rotas de Celular (/celulares)
+# Dashboard e Reviews
 # ---------------------------------------------------------------------------
 
 
-@app.route("/celulares", methods=["GET"])
-def rota_listar_celulares():
-    pessoa_id_param = request.args.get("pessoa_id")
-    pessoa_id: int | None = None
-    if pessoa_id_param is not None:
-        try:
-            pessoa_id = int(pessoa_id_param)
-        except ValueError:
-            return _resposta_erro("O parâmetro 'pessoa_id' deve ser um número inteiro.", 400)
-
+@app.route("/dashboard", methods=["GET"])
+def rota_dashboard():
     try:
-        celulares = listar_celulares(pessoa_id=pessoa_id)
-        return _resposta_ok(celulares, 200)
+        _garantir_tabelas_em_producao()
+        usuario = _obter_usuario_autenticado()
+        dados = obter_dashboard(usuario)
+        return _resposta_ok(dados, 200)
     except ErroServico as erro:
-        return _resposta_erro(str(erro), erro.status_code)
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
     except Exception as erro:
         return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
 
 
-@app.route("/celulares/<int:celular_id>", methods=["GET"])
-def rota_buscar_celular(celular_id: int):
+@app.route("/reviews", methods=["GET"])
+def rota_listar_reviews():
     try:
-        celular = buscar_celular(celular_id)
-        return _resposta_ok(celular, 200)
+        _garantir_tabelas_em_producao()
+        _obter_usuario_autenticado()
+
+        jogo_id: int | None = None
+        if request.args.get("jogo_id") is not None:
+            try:
+                jogo_id = int(request.args["jogo_id"])
+            except ValueError:
+                return _resposta_erro("O parâmetro 'jogo_id' deve ser um número inteiro.", 400)
+
+        usuario_id: int | None = None
+        if request.args.get("usuario_id") is not None:
+            try:
+                usuario_id = int(request.args["usuario_id"])
+            except ValueError:
+                return _resposta_erro("O parâmetro 'usuario_id' deve ser um número inteiro.", 400)
+
+        reviews = listar_reviews(
+            jogo_id=jogo_id,
+            usuario_id=usuario_id,
+            tipo_autor=request.args.get("tipo_autor"),
+            busca=request.args.get("q"),
+        )
+        return _resposta_ok(reviews, 200)
     except ErroServico as erro:
-        return _resposta_erro(str(erro), erro.status_code)
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
     except Exception as erro:
         return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
 
 
-@app.route("/celulares", methods=["POST"])
-def rota_criar_celular():
+@app.route("/reviews", methods=["POST"])
+def rota_criar_review():
     dados = _obter_json_requisicao()
     if dados is None:
         return _resposta_erro("O corpo da requisição deve ser um JSON válido.", 400)
 
     try:
-        celular = criar_celular(dados)
-        return _resposta_ok(celular, 201)
+        _garantir_tabelas_em_producao()
+        usuario = _obter_usuario_autenticado()
+        review = criar_review(usuario, dados)
+        return _resposta_ok(review, 201)
     except ErroServico as erro:
-        return _resposta_erro(str(erro), erro.status_code)
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
     except Exception as erro:
         return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
 
 
-@app.route("/celulares/<int:celular_id>", methods=["PUT"])
-def rota_atualizar_celular(celular_id: int):
-    dados = _obter_json_requisicao()
-    if dados is None:
-        return _resposta_erro("O corpo da requisição deve ser um JSON válido.", 400)
-
+@app.route("/reviews/<int:review_id>", methods=["DELETE"])
+def rota_excluir_review(review_id: int):
     try:
-        celular = atualizar_celular(celular_id, dados)
-        return _resposta_ok(celular, 200)
-    except ErroServico as erro:
-        return _resposta_erro(str(erro), erro.status_code)
-    except Exception as erro:
-        return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
-
-
-@app.route("/celulares/<int:celular_id>", methods=["DELETE"])
-def rota_excluir_celular(celular_id: int):
-    try:
-        mensagem = excluir_celular(celular_id)
+        _garantir_tabelas_em_producao()
+        usuario = _obter_usuario_autenticado()
+        mensagem = excluir_review(usuario, review_id)
         return _resposta_ok(mensagem, 200)
     except ErroServico as erro:
-        return _resposta_erro(str(erro), erro.status_code)
+        return _resposta_erro(str(erro), erro.status_code, erro.erros)
     except Exception as erro:
         return _resposta_erro(f"Erro interno do servidor: {erro}", 500)
 

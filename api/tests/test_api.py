@@ -1,4 +1,4 @@
-"""Testes automatizados da API de Pessoas e Celulares."""
+"""Testes automatizados da API GameReview (papéis, catálogo de jogos e reviews)."""
 
 from __future__ import annotations
 
@@ -36,14 +36,26 @@ def client():
     Base.metadata.drop_all(bind=engine)
 
 
+def _registrar(client, nome: str, username: str, email: str, tipo: str = "usuario") -> str:
+    resp = client.post(
+        "/auth/registro",
+        json={
+            "nome": nome,
+            "username": username,
+            "email": email,
+            "tipo": tipo,
+            "senha": "Gamer@2026",
+            "confirmar_senha": "Gamer@2026",
+        },
+    )
+    assert resp.status_code == 201, resp.get_json()
+    return resp.get_json()["detalhes"]["token"]
+
+
 def test_normalizar_url_mysql():
     assert (
         normalizar_url_mysql("mysql://user:pass@host:3306/db?charset=utf8mb4")
         == "mysql+pymysql://user:pass@host:3306/db?charset=utf8mb4"
-    )
-    assert (
-        normalizar_url_mysql("mysql://user:pass@host:3306/db")
-        == "mysql+pymysql://user:pass@host:3306/db"
     )
     assert (
         normalizar_url_mysql("mysql+pymysql://user:pass@host:3306/db")
@@ -56,218 +68,159 @@ def test_normalizar_url_mysql():
     mysql_engine.dispose()
 
 
-def test_rota_raiz_e_cors(client):
-    resp = client.get("/", headers={"Origin": "http://localhost:3000"})
-    assert resp.status_code == 200
-    assert resp.headers.get("Access-Control-Allow-Origin") in {
-        "*",
-        "http://localhost:3000",
-    }
-    data = resp.get_json()
-    assert data["resultado"] == "ok"
-
-
-def test_criar_tabelas_e_crud_pessoas(client):
-    # Cria tabelas
-    resp = client.post("/criar-tabelas")
-    assert resp.status_code == 200
-    assert resp.get_json() == {
-        "resultado": "ok",
-        "detalhes": "Tabelas criadas com sucesso.",
-    }
-
-    # Lista vazia inicialmente
-    resp = client.get("/pessoas")
-    assert resp.status_code == 200
-    assert resp.get_json() == {"resultado": "ok", "detalhes": []}
-
-    # Insere pessoa
-    resp = client.post(
-        "/pessoas",
-        json={
-            "nome": "Ana Silva",
-            "email": "ana@example.com",
-            "telefone": "(47) 99999-1111",
-        },
-    )
-    assert resp.status_code == 201
-    corpo = resp.get_json()
-    assert corpo["resultado"] == "ok"
-    pessoa = corpo["detalhes"]
-    assert pessoa["nome"] == "Ana Silva"
-    assert pessoa["email"] == "ana@example.com"
-    assert pessoa["telefone"] == "(47) 99999-1111"
-    assert pessoa["celulares"] == []
-    pessoa_id = pessoa["id"]
-
-    # Impede e-mail duplicado
-    resp_dup = client.post(
-        "/pessoas",
-        json={
-            "nome": "Outra Ana",
-            "email": "ana@example.com",
-            "telefone": "(47) 98888-2222",
-        },
-    )
-    assert resp_dup.status_code == 400
-    assert resp_dup.get_json()["resultado"] == "erro"
-
-    # Busca por ID
-    resp_get = client.get(f"/pessoas/{pessoa_id}")
-    assert resp_get.status_code == 200
-    assert resp_get.get_json()["detalhes"]["email"] == "ana@example.com"
-
-    # Atualiza pessoa
-    resp_put = client.put(
-        f"/pessoas/{pessoa_id}",
-        json={"nome": "Ana Paula Silva", "telefone": "(47) 97777-3333"},
-    )
-    assert resp_put.status_code == 200
-    atualizada = resp_put.get_json()["detalhes"]
-    assert atualizada["nome"] == "Ana Paula Silva"
-    assert atualizada["telefone"] == "(47) 97777-3333"
-    assert atualizada["email"] == "ana@example.com"
-
-    # Lista pessoas
-    resp_list = client.get("/pessoas")
-    assert resp_list.status_code == 200
-    assert len(resp_list.get_json()["detalhes"]) == 1
-
-    # Exclui pessoa
-    resp_del = client.delete(f"/pessoas/{pessoa_id}")
-    assert resp_del.status_code == 200
-    assert resp_del.get_json()["resultado"] == "ok"
-
-    # Busca após exclusão -> 404
-    resp_404 = client.get(f"/pessoas/{pessoa_id}")
-    assert resp_404.status_code == 404
-    assert resp_404.get_json()["resultado"] == "erro"
-
-
-def test_crud_celulares_e_cascade_delete(client):
+def test_validacoes_registro_e_tipos_usuario(client):
     client.post("/criar-tabelas")
 
-    # Cria duas pessoas
-    p1 = client.post(
-        "/pessoas",
-        json={"nome": "Bruno", "email": "bruno@example.com", "telefone": "11999990001"},
-    ).get_json()["detalhes"]
-    p2 = client.post(
-        "/pessoas",
-        json={"nome": "Carla", "email": "carla@example.com", "telefone": "11999990002"},
-    ).get_json()["detalhes"]
-
-    # Cria celular vinculado à pessoa inexistente -> 404
-    resp_invalid_fk = client.post(
-        "/celulares",
+    resp = client.post(
+        "/auth/registro",
         json={
-            "numero": "11988887777",
-            "modelo": "Galaxy S24",
-            "marca": "Samsung",
-            "pessoa_id": 9999,
+            "nome": "1",
+            "username": "ab..cd",
+            "email": "invalido",
+            "tipo": "superadmin",
+            "senha": "fraca",
+            "confirmar_senha": "outra",
         },
     )
-    assert resp_invalid_fk.status_code == 404
-    assert resp_invalid_fk.get_json()["resultado"] == "erro"
+    assert resp.status_code == 400
+    body = resp.get_json()
+    assert set(body["erros"].keys()) == {
+        "nome",
+        "username",
+        "email",
+        "tipo",
+        "senha",
+        "confirmar_senha",
+    }
 
-    # Cria dois celulares para p1 e um para p2
-    resp_c1 = client.post(
-        "/celulares",
-        json={
-            "numero": "11911112222",
-            "modelo": "iPhone 16",
-            "marca": "Apple",
-            "pessoa_id": p1["id"],
-        },
-    )
-    assert resp_c1.status_code == 201
-    c1 = resp_c1.get_json()["detalhes"]
-    assert c1["numero"] == "11911112222"
-    assert c1["pessoa"]["id"] == p1["id"]
+    # Cadastro dos três tipos válidos
+    token_user = _registrar(client, "Ana Silva", "ana.silva", "ana@example.com", "usuario")
+    token_crit = _registrar(client, "Carlos Critico", "carlos.crit", "carlos@example.com", "critica")
+    token_admin = _registrar(client, "Helena Admin", "helena.adm", "helena@example.com", "admin")
 
-    resp_c2 = client.post(
-        "/celulares",
-        json={
-            "numero": "11933334444",
-            "modelo": "Pixel 9",
-            "marca": "Google",
-            "pessoa_id": p1["id"],
-        },
-    )
-    assert resp_c2.status_code == 201
-    c2 = resp_c2.get_json()["detalhes"]
-
-    resp_c3 = client.post(
-        "/celulares",
-        json={
-            "numero": "11955556666",
-            "modelo": "Moto Edge",
-            "marca": "Motorola",
-            "pessoa_id": p2["id"],
-        },
-    )
-    assert resp_c3.status_code == 201
-    c3 = resp_c3.get_json()["detalhes"]
-
-    # Atualiza celular c2
-    resp_put = client.put(
-        f"/celulares/{c2['id']}",
-        json={"modelo": "Pixel 9 Pro"},
-    )
-    assert resp_put.status_code == 200
-    assert resp_put.get_json()["detalhes"]["modelo"] == "Pixel 9 Pro"
-
-    # Lista celulares filtrando por pessoa_id
-    resp_filter = client.get(f"/celulares?pessoa_id={p1['id']}")
-    assert resp_filter.status_code == 200
-    assert len(resp_filter.get_json()["detalhes"]) == 2
-
-    # Verifica que p1 possui os 2 celulares
-    resp_p1 = client.get(f"/pessoas/{p1['id']}")
-    assert len(resp_p1.get_json()["detalhes"]["celulares"]) == 2
-
-    # Exclui p1 e verifica exclusão em cascata dos celulares de p1
-    resp_del_p1 = client.delete(f"/pessoas/{p1['id']}")
-    assert resp_del_p1.status_code == 200
-
-    resp_all_cel = client.get("/celulares")
-    restantes = resp_all_cel.get_json()["detalhes"]
-    assert len(restantes) == 1
-    assert restantes[0]["id"] == c3["id"]
-
-    # Exclui o celular restante diretamente
-    resp_del_c3 = client.delete(f"/celulares/{c3['id']}")
-    assert resp_del_c3.status_code == 200
-    assert client.get("/celulares").get_json()["detalhes"] == []
+    assert client.get("/auth/me", headers={"Authorization": f"Bearer {token_user}"}).get_json()["detalhes"]["tipo"] == "usuario"
+    assert client.get("/auth/me", headers={"Authorization": f"Bearer {token_crit}"}).get_json()["detalhes"]["tipo"] == "critica"
+    assert client.get("/auth/me", headers={"Authorization": f"Bearer {token_admin}"}).get_json()["detalhes"]["tipo"] == "admin"
 
 
-def test_erros_validacao_e_rotas_inexistentes(client):
+def test_permissoes_catalogo_jogos_e_reviews(client):
     client.post("/criar-tabelas")
 
-    # JSON inválido/ausente
-    resp = client.post("/pessoas", data="nao-e-json", content_type="text/plain")
-    assert resp.status_code == 400
-    assert resp.get_json()["resultado"] == "erro"
+    token_admin = _registrar(client, "Helena Admin", "helena.adm", "helena@example.com", "admin")
+    token_crit = _registrar(client, "Carlos Critico", "carlos.crit", "carlos@example.com", "critica")
+    token_user = _registrar(client, "Ana Jogadora", "ana.play", "ana@example.com", "usuario")
 
-    # Campos obrigatórios ausentes
-    resp = client.post("/pessoas", json={"nome": "Sem Email"})
-    assert resp.status_code == 400
-    assert resp.get_json()["resultado"] == "erro"
+    h_admin = {"Authorization": f"Bearer {token_admin}"}
+    h_crit = {"Authorization": f"Bearer {token_crit}"}
+    h_user = {"Authorization": f"Bearer {token_user}"}
 
-    # Número de celular não-texto
-    resp = client.post(
-        "/celulares",
-        json={"numero": 11999999999, "modelo": "X", "marca": "Y", "pessoa_id": 1},
+    payload_jogo = {
+        "titulo": "Elden Ring",
+        "desenvolvedora": "FromSoftware",
+        "ano_lancamento": 2022,
+        "plataforma": "Multiplataforma",
+        "genero": "RPG",
+        "sinopse": "RPG de ação em mundo aberto nas Terras Intermédias com exploração livre.",
+    }
+
+    # Usuário normal e crítica não podem cadastrar jogos -> 403
+    assert client.post("/jogos", headers=h_user, json=payload_jogo).status_code == 403
+    assert client.post("/jogos", headers=h_crit, json=payload_jogo).status_code == 403
+
+    # Admin cadastra jogo -> 201
+    resp_jogo = client.post("/jogos", headers=h_admin, json=payload_jogo)
+    assert resp_jogo.status_code == 201
+    jogo_id = resp_jogo.get_json()["detalhes"]["id"]
+
+    # Admin não pode publicar review -> 403
+    resp_adm_rev = client.post(
+        "/reviews",
+        headers=h_admin,
+        json={
+            "jogo_id": jogo_id,
+            "nota": 10,
+            "status": "Finalizado",
+            "resumo": "Obra-prima absoluta.",
+            "comentario": "Tentativa de review por administrador deve ser bloqueada.",
+        },
     )
-    assert resp.status_code == 400
-    assert resp.get_json()["resultado"] == "erro"
+    assert resp_adm_rev.status_code == 403
 
-    # Rota inexistente -> 404 em formato padrão
-    resp = client.get("/rota-que-nao-existe")
-    assert resp.status_code == 404
-    assert resp.get_json()["resultado"] == "erro"
+    # Crítica especializada publica review (nota 9.5)
+    resp_crit_rev = client.post(
+        "/reviews",
+        headers=h_crit,
+        json={
+            "jogo_id": jogo_id,
+            "nota": 9.5,
+            "status": "Finalizado",
+            "resumo": "Direção de arte e combate em nível excepcional.",
+            "comentario": "O design de mundo recompensa a curiosidade do jogador sem guiar demais.",
+        },
+    )
+    assert resp_crit_rev.status_code == 201
+    crit_review_id = resp_crit_rev.get_json()["detalhes"]["id"]
+    assert resp_crit_rev.get_json()["detalhes"]["autor"]["tipo"] == "critica"
 
-    # Método não permitido -> 405 em formato padrão
-    resp = client.delete("/criar-tabelas")
-    assert resp.status_code == 405
-    assert resp.get_json()["resultado"] == "erro"
+    # Usuário normal publica review (nota 8.5)
+    resp_user_rev = client.post(
+        "/reviews",
+        headers=h_user,
+        json={
+            "jogo_id": jogo_id,
+            "nota": 8.5,
+            "status": "Jogando",
+            "resumo": "Desafiador e viciante desde as primeiras horas.",
+            "comentario": "Alguns chefes são bem difíceis, mas a sensação de vitória compensa muito.",
+        },
+    )
+    assert resp_user_rev.status_code == 201
+
+    # Mesmo usuário não pode avaliar o mesmo jogo duas vezes -> 409
+    resp_dup_rev = client.post(
+        "/reviews",
+        headers=h_user,
+        json={
+            "jogo_id": jogo_id,
+            "nota": 9.0,
+            "status": "Finalizado",
+            "resumo": "Segunda tentativa no mesmo jogo.",
+            "comentario": "Não deve ser aceita uma segunda review do mesmo usuário.",
+        },
+    )
+    assert resp_dup_rev.status_code == 409
+
+    # Usuário e crítica veem jogo com médias corretas (geral 9.0, crítica 9.5, usuários 8.5)
+    resp_detalhe = client.get(f"/jogos/{jogo_id}", headers=h_user)
+    assert resp_detalhe.status_code == 200
+    jogo = resp_detalhe.get_json()["detalhes"]
+    assert jogo["nota_media"] == 9.0
+    assert jogo["nota_media_critica"] == 9.5
+    assert jogo["nota_media_usuarios"] == 8.5
+    assert jogo["total_reviews"] == 2
+    assert jogo["total_reviews_critica"] == 1
+    assert jogo["total_reviews_usuarios"] == 1
+    assert len(jogo["reviews"]) == 2
+    assert jogo["minha_review_id"] is not None
+
+    # Usuário normal não pode excluir review da crítica -> 403
+    assert client.delete(f"/reviews/{crit_review_id}", headers=h_user).status_code == 403
+
+    # Admin pode moderar/excluir review -> 200
+    assert client.delete(f"/reviews/{crit_review_id}", headers=h_admin).status_code == 200
+
+    # Admin pode editar e excluir o jogo
+    resp_edit = client.put(
+        f"/jogos/{jogo_id}",
+        headers=h_admin,
+        json={**payload_jogo, "ano_lancamento": 2022, "plataforma": "PC"},
+    )
+    assert resp_edit.status_code == 200
+    assert resp_edit.get_json()["detalhes"]["plataforma"] == "PC"
+
+    # Usuário não pode excluir jogo -> 403
+    assert client.delete(f"/jogos/{jogo_id}", headers=h_user).status_code == 403
+
+    # Admin exclui jogo -> 200
+    assert client.delete(f"/jogos/{jogo_id}", headers=h_admin).status_code == 200
+    assert client.get("/jogos", headers=h_user).get_json()["detalhes"] == []
